@@ -395,9 +395,13 @@ function privat() {
   const rat = P().raten.map((r, j) => ({...r, j})).filter(r => r.aktiv);
   if (rat.length) h += `<h3>Raten & Kredite <small>${eur(P().raten_summe)} / Monat</small></h3>` +
     liste(rat.map(r => zeile({titel: esc(r.name), akt: `s_rate|${r.j}`, unter: `${esc(r.art)} · zuletzt ${dDe(r.letzte)}`, rechts: eur(r.monat, true)})));
-  const kontoSumme = P().konten.reduce((s, k) => s + (k.stand || 0), 0);
-  if (P().konten.length && P().konten.some(k => k.stand)) h += `<h3>Konten <small>${eur(kontoSumme)}</small></h3>` +
-    liste(P().konten.map(k => zeile({titel: esc(k.konto), rechts: eur(k.stand, true)})));
+  // privat zuerst und nur privat in der Summe; Wohnungskonto gekennzeichnet; leere Unterkonten (0 €) weglassen
+  const konten = P().konten.filter(k => k.stand != null && (k.stand || /…/.test(k.konto)))   // Unterkonten haben kein „…1234“
+    .sort((a, b) => (a.bereich === 'vermietung') - (b.bereich === 'vermietung') || (b.stand || 0) - (a.stand || 0));
+  const kontoSumme = konten.filter(k => k.bereich !== 'vermietung').reduce((s, k) => s + (k.stand || 0), 0);
+  if (konten.some(k => k.stand)) h += `<h3>Konten <small>${eur(kontoSumme)} privat</small></h3>` +
+    liste(konten.map(k => zeile({titel: esc(k.konto), unter: k.bereich === 'vermietung' ? 'Wohnungskonto · zählt nicht privat' : '',
+      rechts: eur(k.stand, true)})));
   h += sparzieleHtml();
   const bud = Object.entries(P().budgets);
   if (bud.length) {
