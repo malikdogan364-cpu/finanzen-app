@@ -249,3 +249,20 @@ select.feld { appearance: none; -webkit-appearance: none; background-image: line
 .kr-kz b { display: block; font-weight: 600; font-size: .92rem; }
 .kr-kz small { display: block; color: var(--text2); font-size: .74rem; line-height: 1.3; }
 .kr-kz em { font-style: normal; font-weight: 650; white-space: nowrap; }
+
+/* ---- Datenstand + automatische Übertragung (v13) ---- */
+.kopf-zeile { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 26px; }
+.stand-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .74rem; font-weight: 500; color: var(--text2);
+              background: var(--karte); border-radius: 999px; padding: 4px 10px 4px 9px; box-shadow: 0 1px 2px rgba(0,0,0,.07);
+              white-space: nowrap; }
+.stand-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--grau); flex: none; }
+.stand-chip.gruen i { background: var(--gruen); }
+.stand-chip.orange i { background: var(--orange); }
+.stand-chip.rot i { background: var(--rot); }
+.stand-chip.laeuft i { background: var(--blau); animation: puls 1s ease-in-out infinite; }
+.stand-chip:active { transform: scale(.96); }
+@keyframes puls { 50% { opacity: .25; } }
+button.alt { display: block; width: 100%; text-align: left; font: inherit; border: 0; cursor: pointer; }
+#ptr { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%);
+       background: var(--karte); color: var(--text2); padding: 7px 15px; border-radius: 999px; font-size: .8rem;
+       box-shadow: var(--schatten); z-index: 60; pointer-events: none; transition: opacity .1s; }
