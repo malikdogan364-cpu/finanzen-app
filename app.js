@@ -1,7 +1,7 @@
 'use strict';
 /* Finanzen – Handy-App.
-   Läuft komplett lokal: Die Daten kommen als verschlüsselte Datei (.finhandy) vom PC, werden hier auf dem Gerät
-   entschlüsselt und bleiben im Speicher dieses Handys. Es gibt keinen Server und keine Übertragung. */
+   Die Daten kommen verschlüsselt vom PC – als Datei (.finhandy) oder automatisch aus deinem privaten GitHub-Repository
+   (der PC legt sie dort ab, solange das Dashboard läuft). Entschlüsselt wird nur hier auf dem Gerät. */
 
 // ====================================================================== Hilfen
 const $ = (s, el = document) => el.querySelector(s);
@@ -44,11 +44,32 @@ const kachel = (akt, titel, wert, info, art = '') =>
   `<button class="kachel" data-a="${esc(akt)}"><span class="mehr">›</span><div class="t">${titel}</div>` +
   `<div class="w">${wert}</div><div class="i ${art}">${info || ''}</div></button>`;
 const kopf = (eyebrow, titel, unter = '') =>
-  `<div class="kopf"><div class="eyebrow">${eyebrow}</div><h1>${titel}</h1>${unter ? `<div class="unter">${unter}</div>` : ''}</div>` + altHinweis();
+  `<div class="kopf"><div class="kopf-zeile"><div class="eyebrow">${eyebrow}</div>${standChip()}</div><h1>${titel}</h1>` +
+  `${unter ? `<div class="unter">${unter}</div>` : ''}</div>` + altHinweis();
+// Wie aktuell sind die Daten? Kleiner Chip oben rechts – antippen = jetzt aktualisieren
+function standText(iso) {
+  const t = new Date(iso), min = Math.round((Date.now() - t.getTime()) / 6e4), uhr = iso.slice(11, 16);
+  if (min < 2) return 'gerade eben';
+  if (min < 60) return `vor ${min} Min.`;
+  const heute = new Date().toISOString().slice(0, 10), gestern = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  if (iso.slice(0, 10) === heute) return 'heute ' + uhr;
+  if (iso.slice(0, 10) === gestern) return 'gestern ' + uhr;
+  return dKurz(iso) + ' ' + uhr;
+}
+function standChip() {
+  if (!D || !D.stand) return '';
+  const std = (Date.now() - new Date(D.stand).getTime()) / 36e5;
+  const ton = SYNC.laeuft ? 'laeuft' : SYNC.fehler ? 'rot' : std < 24 ? 'gruen' : std < 24 * 7 ? 'orange' : 'rot';
+  return `<button class="stand-chip ${ton}" data-a="sync_jetzt" aria-label="Datenstand – antippen zum Aktualisieren">` +
+    `<i></i>${SYNC.laeuft ? 'Aktualisiere …' : standText(D.stand)}</button>`;
+}
 function altHinweis() {
   if (!D) return '';
+  if (SYNC.wartend) return `<button class="alt" data-a="sync_passwort">Neue Daten vom PC – das Passwort wurde geändert. Antippen und neues Passwort eingeben.</button>`;
   const tage = Math.floor((Date.now() - new Date(D.stand).getTime()) / 864e5);
-  return tage >= 7 ? `<div class="alt">Stand vom ${dDe(D.stand)} – vor ${tage} Tagen. Am PC eine neue Datei erstellen und unter „Mehr“ laden.</div>` : '';
+  if (tage < 3) return '';
+  return `<div class="alt">Stand vom ${dDe(D.stand)} – vor ${tage} Tagen. ` +
+    (D.sync ? 'Sobald das Dashboard am PC läuft, kommt der neue Stand von selbst.' : 'Am PC eine neue Datei erstellen und unter „Mehr“ laden.') + '</div>';
 }
 function toast(t) {
   const el = $('#toast'); el.textContent = t; el.hidden = false;
@@ -426,13 +447,14 @@ function mehr() {
   return kopf('Mehr', 'Mehr') + werkzeugeHtml() + todosHtml() + erfassungenHtml() +
     `<h3>Termine & Fristen <small>nächste 6 Wochen</small></h3>` + liste((naechste.length ? naechste : t.slice(0, 3)).map(terminZeile)) +
     (t.length > naechste.length ? `<button class="mehr-knopf" data-a="s_termine">Alle ${t.length} Termine anzeigen</button>` : '') +
-    `<h3>Daten auf diesem Handy</h3><div class="karte">${kv('Stand', dDe(D.stand) + ' ' + D.stand.slice(11))}${kv('Buchungen', nf0.format(D.buchungen.length))}` +
-    `${kv('Verträge', D.vermietung.vertraege.length)}${kv('Passwort beim Öffnen', gesp ? 'ja' : 'nein')}</div>` +
-    `<label class="knopf">Neue Daten laden<input type="file" id="datei2" hidden></label>` +
+    `<h3>Daten auf diesem Handy</h3><div class="karte">${kv('Stand', standText(D.stand))}<div id="sync_info">${syncInfoHtml()}</div>` +
+    `${kv('Buchungen', nf0.format(D.buchungen.length))}${kv('Passwort beim Öffnen', gesp ? 'ja' : 'nein')}</div>` +
+    (D.sync ? `<button class="knopf" data-a="sync_jetzt">Jetzt aktualisieren</button>` : '') +
+    `<label class="knopf${D.sync ? ' hell' : ''}">${D.sync ? 'Datei von Hand laden' : 'Neue Daten laden'}<input type="file" id="datei2" hidden></label>` +
     `<button class="knopf hell" data-a="${gesp ? 'schutz_aus' : 'schutz_an'}">${gesp ? 'Passwortabfrage ausschalten' : 'Passwort bei jedem Öffnen verlangen'}</button>` +
     `<button class="knopf hell" data-a="app_update">App aktualisieren <small id="app_version" style="opacity:.6"></small></button>` +
     `<button class="knopf rot" data-a="loeschen">Daten von diesem Handy löschen</button>` +
-    `<div class="klein">Die Daten liegen nur in diesem Handy und wurden nie über das Internet übertragen. Änderungen machst du am PC – danach eine neue Datei erstellen und hier laden.<br><br>` +
+    `<div class="klein">${D.sync ? 'Neue Stände kommen automatisch, solange das Dashboard am PC läuft – verschlüsselt über dein privates GitHub-Repository, entschlüsselt nur hier. Zum Aktualisieren die Seite oben herunterziehen oder den Stand-Knopf oben rechts antippen.' : 'Änderungen machst du am PC – danach eine neue Datei erstellen und hier laden. Tipp: Am PC unter Einstellungen → Handy die automatische Übertragung einrichten.'}<br><br>` +
     `Tipp: In Safari auf „Teilen“ → „Zum Home-Bildschirm“, dann startet die App wie eine normale App – auch ohne Internet.</div>`;
 }
 
@@ -624,7 +646,7 @@ function zeigeWillkommen(hinweis = '') {
   $('#app').innerHTML = `<div class="willkommen"><img class="logo" src="icons/icon-192.png" alt=""><h1>Finanzen</h1>` +
     `<p>Deine Vermietung und privaten Finanzen – offline und nur auf diesem Handy.<br>Lade die Datei, die du am PC unter <b>Einstellungen → Handy</b> erstellt hast.</p>` +
     `<label class="knopf">Datei auswählen<input type="file" id="datei" hidden></label><div class="hinweis-fehler">${esc(hinweis)}</div>` +
-    `<p class="klein">Die Datei ist verschlüsselt und wird nur hier auf dem Gerät geöffnet. Es werden keine Daten ins Internet gesendet.</p></div>`;
+    `<p class="klein">Die Datei ist verschlüsselt und wird nur hier auf dem Gerät geöffnet. Ist am PC die automatische Übertragung eingerichtet, kommen neue Stände danach von selbst.</p></div>`;
 }
 async function dateiGewaehlt(file) {
   let datei;
@@ -642,13 +664,94 @@ async function dateiGewaehlt(file) {
   }
   zeigePasswort(datei, '', 'neu');
 }
-async function datenUebernehmen(datei, daten, immer) {
+async function datenUebernehmen(datei, daten, immer, still = false) {
   S.datei = datei; D = daten;
   S.gesp = immer ? {modus: 'gesperrt', datei} : {modus: 'offen', daten, datei};
   await DB.set('daten', S.gesp);
   if (immer) { try { await DB.del('schluessel'); } catch (e) { /* ok */ } }
-  S.pm = null; zeigeApp();
+  if (!still) S.pm = null;
+  zeigeApp();
 }
+
+// ====================================================================== Automatisch vom PC (privates GitHub-Repository)
+// Der PC legt die verschlüsselte Datei ab, solange das Dashboard läuft. Hier wird nur gelesen (Nur-Lese-Token aus der Datei).
+const SYNC = {laeuft: false, geprueft: null, fehler: null, wartend: null};
+function syncAnzeige() {
+  document.querySelectorAll('.stand-chip').forEach(el => { el.outerHTML = standChip(); });
+  const g = document.getElementById('sync_info'); if (g) g.innerHTML = syncInfoHtml();
+}
+function syncInfoHtml() {
+  if (!D || !D.sync) return kv('Übertragung', 'per Datei');
+  return kv('Übertragung', 'automatisch vom PC') + kv('Zuletzt geprüft', SYNC.geprueft ? standText(SYNC.geprueft) : '–') +
+    (SYNC.fehler ? kv('Problem', `<span class="neg">${esc(SYNC.fehler)}</span>`) : '');
+}
+async function syncHolen(vonHand = false) {
+  const s = D && D.sync;
+  if (!s || !s.token) { if (vonHand) toast('Automatische Übertragung ist am PC noch nicht eingerichtet'); return false; }
+  if (SYNC.laeuft) return false;
+  if (!navigator.onLine) { if (vonHand) toast('Kein Internet – es bleibt beim Stand ' + standText(D.stand)); return false; }
+  SYNC.laeuft = true; syncAnzeige();
+  try {
+    const etag = vonHand ? null : await DB.get('sync_etag');
+    const r = await fetch(`https://api.github.com/repos/${s.repo}/contents/${encodeURIComponent(s.pfad)}`, {
+      cache: 'no-store', headers: Object.assign({Authorization: 'Bearer ' + s.token, Accept: 'application/vnd.github.raw+json'},
+        etag ? {'If-None-Match': etag} : {})});
+    SYNC.geprueft = new Date().toISOString(); SYNC.fehler = null;
+    if (r.status === 304) { if (vonHand) toast('Schon aktuell'); return false; }
+    if (r.status === 401 || r.status === 403 || r.status === 404)
+      throw new Error(r.status === 404 ? 'Noch nichts vom PC da' : 'Zugang abgelaufen – am PC eine neue Handy-Datei erstellen');
+    if (!r.ok) throw new Error('GitHub antwortet nicht (' + r.status + ')');
+    const datei = await r.json();
+    if (!datei.fin || !datei.data) throw new Error('Unerwartete Datei');
+    const neuEtag = r.headers.get('ETag');
+    if (S.datei && S.datei.stand && datei.stand && datei.stand <= S.datei.stand) {
+      if (neuEtag) await DB.set('sync_etag', neuEtag);
+      if (vonHand) toast('Schon aktuell – Stand ' + standText(D.stand));
+      return false;
+    }
+    if (S.key && S.keySalt === datei.salt) {
+      const daten = await entschluesselnMit(datei, S.key);
+      await datenUebernehmen(datei, daten, S.gesp && S.gesp.modus === 'gesperrt', true);
+      if (neuEtag) await DB.set('sync_etag', neuEtag);
+      toast('Neuer Stand vom PC: ' + standText(datei.stand));
+      return true;
+    }
+    SYNC.wartend = datei;                         // Passwort am PC geändert -> einmal neu eingeben
+    render();
+    return false;
+  } catch (e) {
+    SYNC.fehler = e.message === 'Failed to fetch' ? 'Keine Verbindung' : e.message;
+    if (vonHand) toast(SYNC.fehler);
+    return false;
+  } finally { SYNC.laeuft = false; syncAnzeige(); }
+}
+function syncStarten() {
+  syncHolen();
+  document.addEventListener('visibilitychange', () => {        // zurück in die App -> nachsehen (höchstens jede Minute)
+    if (document.visibilityState === 'visible' && (!SYNC.geprueft || Date.now() - new Date(SYNC.geprueft) > 6e4)) syncHolen();
+  });
+  setInterval(() => { if (document.visibilityState === 'visible') syncHolen(); }, 5 * 6e4);
+  // Herunterziehen zum Aktualisieren (ganz oben auf der Seite)
+  let y0 = null, ptr = null;
+  window.addEventListener('touchstart', e => {
+    y0 = window.scrollY <= 0 && $('#sheet').hidden && D && D.sync ? e.touches[0].clientY : null;
+  }, {passive: true});
+  window.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy > 10) {
+      ptr = ptr || Object.assign(document.body.appendChild(document.createElement('div')), {id: 'ptr'});
+      ptr.style.opacity = Math.min(1, dy / 90); ptr.textContent = dy > 90 ? 'Loslassen zum Aktualisieren' : 'Zum Aktualisieren ziehen';
+      ptr.dataset.bereit = dy > 90 ? '1' : '';
+    }
+  }, {passive: true});
+  window.addEventListener('touchend', () => {
+    if (ptr) { if (ptr.dataset.bereit) syncHolen(true); ptr.remove(); ptr = null; }
+    y0 = null;
+  });
+}
+AKT.sync_jetzt = () => syncHolen(true);
+AKT.sync_passwort = () => { const d = SYNC.wartend; SYNC.wartend = null; if (d) zeigePasswort(d, '', 'neu'); };
 function zeigePasswort(datei, fehler = '', modus = 'neu') {
   $('#tabs').hidden = true; $('#fab').hidden = true;
   const entsperren = modus === 'entsperren';
@@ -672,6 +775,7 @@ function zeigePasswort(datei, fehler = '', modus = 'neu') {
       await DB.set('daten', S.gesp);
       if (modus === 'neu') { S.pm = null; S.tab = 'cockpit'; }
       zeigeApp(); toast(modus === 'neu' ? 'Daten geladen' : 'Entsperrt');
+      if (modus === 'entsperren') syncHolen();
     } catch (err) { $('#pwfehler').textContent = 'Passwort falsch oder Datei beschädigt.'; }
   };
 }
@@ -688,5 +792,6 @@ async function start() {
   if (gesp && gesp.modus === 'offen' && gesp.daten) { D = gesp.daten; zeigeApp(); }
   else if (gesp && gesp.datei) zeigePasswort(gesp.datei, '', 'entsperren');
   else zeigeWillkommen();
+  syncStarten();                                   // erst den gespeicherten Stand zeigen, dann still nachsehen
 }
 window.addEventListener('DOMContentLoaded', start);       // erst starten, wenn alle Skripte geladen sind
