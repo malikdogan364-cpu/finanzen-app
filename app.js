@@ -60,8 +60,10 @@ function standChip() {
   if (!D || !D.stand) return '';
   const std = (Date.now() - new Date(D.stand).getTime()) / 36e5;
   const ton = SYNC.laeuft ? 'laeuft' : SYNC.fehler ? 'rot' : std < 24 ? 'gruen' : std < 24 * 7 ? 'orange' : 'rot';
-  return `<button class="stand-chip ${ton}" data-a="sync_jetzt" aria-label="Datenstand – antippen zum Aktualisieren">` +
-    `<i></i>${SYNC.laeuft ? 'Aktualisiere …' : standText(D.stand)}</button>`;
+  return `<button class="stand-chip ${ton}" data-a="sync_jetzt" aria-label="Daten aktualisieren">` +
+    `<i></i><span>${SYNC.laeuft ? 'Aktualisiere …' : standText(D.stand)}</span>` +
+    `<svg class="ref" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" ` +
+    `stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>`;
 }
 function altHinweis() {
   if (!D) return '';
@@ -750,7 +752,12 @@ function syncStarten() {
     y0 = null;
   });
 }
-AKT.sync_jetzt = () => syncHolen(true);
+AKT.sync_jetzt = () => {
+  if (D && D.sync) return syncHolen(true);
+  const f = Object.assign(document.createElement('input'), {type: 'file'});   // noch ohne Übertragung: Datei wählen
+  f.onchange = () => { if (f.files[0]) dateiGewaehlt(f.files[0]); };
+  f.click();
+};
 AKT.sync_passwort = () => { const d = SYNC.wartend; SYNC.wartend = null; if (d) zeigePasswort(d, '', 'neu'); };
 function zeigePasswort(datei, fehler = '', modus = 'neu') {
   $('#tabs').hidden = true; $('#fab').hidden = true;
