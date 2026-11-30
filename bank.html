@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Bank verbunden</title>
+<style>
+  :root { --bg:#F5F5F7; --karte:#fff; --text:#1D1D1F; --grau:#6E6E73; --blau:#0071E3; --rot:#FF3B30; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --karte:#1C1C1E; --text:#F5F5F7; --grau:#98989D; } }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:520px; margin:12vh auto; padding:0 16px; }
+  .karte { background:var(--karte); border-radius:18px; padding:28px 24px; box-shadow:0 2px 12px rgba(0,0,0,.06); }
+  h1 { font-size:22px; margin:0 0 8px; }
+  p { color:var(--grau); margin:8px 0; }
+  a.knopf, button { display:inline-block; margin-top:16px; padding:11px 20px; border-radius:980px; border:0;
+                    background:var(--blau); color:#fff; font:inherit; font-weight:600; text-decoration:none; cursor:pointer; }
+  code { display:block; margin-top:8px; padding:10px 12px; background:var(--bg); border-radius:10px;
+         word-break:break-all; font-size:13px; }
+  .fehler h1 { color:var(--rot); }
+</style>
+</head>
+<body>
+<main><div class="karte" id="k"><h1>Einen Moment …</h1></div></main>
+<script>
+// Rücksprung nach der Bank-Anmeldung (Enable Banking). Diese Seite speichert und sendet nichts –
+// sie reicht den einmaligen Code nur an dein Dashboard auf diesem PC (localhost) weiter.
+(function () {
+  const q = new URLSearchParams(location.search);
+  const k = document.getElementById('k');
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const state = q.get('state') || '';
+  const teil = state.split('.').pop();
+  const port = /^\d{2,5}$/.test(teil) ? teil : '8501';
+  const ziel = 'http://localhost:' + port + '/einstellungen';
+  history.replaceState(null, '', location.pathname);   // Code nicht im Verlauf lassen
+  if (q.get('error')) {
+    const text = q.get('error_description') || q.get('error');
+    k.className = 'karte fehler';
+    k.innerHTML = '<h1>Anmeldung abgebrochen</h1><p>' + esc(text) + '</p>' +
+      '<a class="knopf" href="' + ziel + '?eb_fehler=' + encodeURIComponent(text) + '">Zurück zum Dashboard</a>';
+    return;
+  }
+  const code = q.get('code');
+  if (!code) {
+    k.innerHTML = '<h1>Kein Code gefunden</h1><p>Diese Seite wird nur nach der Anmeldung bei deiner Bank gebraucht.</p>';
+    return;
+  }
+  const url = ziel + '?eb_code=' + encodeURIComponent(code) + '&eb_state=' + encodeURIComponent(state);
+  k.innerHTML = '<h1>Bank-Anmeldung erfolgreich</h1><p>Du wirst zurück zu deinem Dashboard geleitet …</p>' +
+    '<a class="knopf" href="' + esc(url) + '">Zurück zum Dashboard</a>' +
+    '<p style="margin-top:22px">Klappt das nicht (Dashboard läuft auf einem anderen Gerät)? Diesen Code im Dashboard unter ' +
+    'Einstellungen → Banken → „Rücksprung hat nicht geklappt?“ einfügen:</p><code>' + esc(code) + '</code>' +
+    '<button type="button" id="kopie">Code kopieren</button>';
+  document.getElementById('kopie').onclick = () => navigator.clipboard.writeText(code).then(
+    () => { document.getElementById('kopie').textContent = 'Kopiert ✓'; });
+  setTimeout(() => { location.href = url; }, 600);
+})();
+</script>
+</body>
+</html>
