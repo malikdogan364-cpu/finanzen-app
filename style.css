@@ -270,3 +270,67 @@ button.alt { display: block; width: 100%; text-align: left; font: inherit; borde
 #ptr { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%);
        background: var(--karte); color: var(--text2); padding: 7px 15px; border-radius: 999px; font-size: .8rem;
        box-shadow: var(--schatten); z-index: 60; pointer-events: none; transition: opacity .1s; }
+
+/* ===== Wie am PC: Kontostände mit Bank-Logos ===== */
+.konten-reihe { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px 6px;
+                scrollbar-width: none; }
+.konten-reihe::-webkit-scrollbar { display: none; }
+.konto-karte { flex: 0 0 min(72%, 250px); scroll-snap-align: start; background: var(--karte); border-radius: 18px; box-shadow: var(--schatten);
+               padding: 12px 14px; border-top: 4px solid var(--kf, var(--grau)); display: block; transition: transform .12s ease; }
+.konto-karte:active { transform: scale(.97); }
+.kk-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; }
+.kk-kopf img { height: 24px; max-width: 110px; object-fit: contain; object-position: left center; background: #fff; border-radius: 6px; padding: 2px 4px; }
+.kk-kopf i { width: 28px; height: 28px; border-radius: 8px; background: var(--fuell); display: flex; align-items: center; justify-content: center; font-style: normal; font-weight: 700; }
+.kk-art { font-size: .66rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--fuell); color: var(--text2); white-space: nowrap; }
+.kk-art.karte { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }
+.kk-art.wohnung { background: color-mix(in srgb, var(--gruen) 18%, transparent); color: var(--gut); }
+.kk-name { font-size: .78rem; color: var(--text2); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kk-label { font-size: .64rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); opacity: .8; margin-top: 6px; }
+.kk-wert { font-size: 1.45rem; font-weight: 650; letter-spacing: -.03em; line-height: 1.2; white-space: nowrap; }
+.kk-wert.neg { color: var(--schlecht); } .kk-wert.offen { color: var(--orange); }
+.kk-unter { font-size: .74rem; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kk-logo-gross { height: 34px; max-width: 160px; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px 6px; margin-bottom: 6px; }
+
+/* Neu seit letztem Besuch */
+.neu-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 8px; }
+.neu-chips .chip { font-size: .76rem; padding: 3px 10px; }
+.chip.rein { background: color-mix(in srgb, var(--gruen) 18%, transparent); color: var(--gut); }
+.chip.raus { background: color-mix(in srgb, var(--rot) 15%, transparent); color: var(--schlecht); }
+.chip.pruef { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }
+.knopf-reihe { display: flex; gap: 8px; } .knopf-reihe .mehr-knopf { flex: 1; }
+
+/* Mieteingänge wie am PC */
+.monat-chips { display: flex; gap: 6px; overflow-x: auto; margin: 2px -16px 10px; padding: 0 16px 2px; scrollbar-width: none; }
+.monat-chips::-webkit-scrollbar { display: none; }
+.monat-chips button { flex: none; padding: 7px 13px; border-radius: 99px; background: var(--fuell); font-size: .86rem; font-weight: 500; color: var(--text2); }
+.monat-chips button.an { background: var(--blau); color: #fff; }
+.mini-balken { display: block; height: 6px; border-radius: 9px; background: var(--fuell); overflow: hidden; margin-top: 6px; }
+.mini-balken i { display: block; height: 100%; background: var(--gruen); border-radius: 9px; }
+.raster.drei { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .raster.drei .kachel .w { font-size: 1.2rem; } .raster.drei .kachel { min-height: 92px; padding: 12px 10px 10px; }
+.mz-liste { display: grid; gap: 10px; }
+.mz-karte { display: block; width: 100%; background: var(--karte); border-radius: 18px; box-shadow: var(--schatten); padding: 14px; transition: transform .12s ease; }
+.mz-karte:active { transform: scale(.985); }
+.mz-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.mz-einheit { font-size: .7rem; color: var(--text2); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.mz-name { font-size: 1.05rem; font-weight: 700; line-height: 1.25; }
+.stat-chip { font-size: .7rem; font-weight: 700; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.mz-betraege { margin-top: 8px; font-size: .88rem; color: var(--text2); } .mz-betraege b { font-size: 1.35rem; color: var(--text); }
+.mz-balken { height: 6px; border-radius: 9px; background: var(--fuell); overflow: hidden; margin: 6px 0 8px; }
+.mz-balken div { height: 100%; border-radius: 9px; }
+.mz-zahler { display: flex; justify-content: space-between; font-size: .84rem; padding: 2px 0; }
+.mz-titel { font-size: .68rem; font-weight: 700; color: var(--text2); opacity: .8; text-transform: uppercase; letter-spacing: .06em; margin: 8px 0 3px; }
+.mz-zahlung { display: flex; align-items: center; gap: 8px; font-size: .84rem; padding: 4px 0; border-bottom: 1px solid var(--linie); }
+.mz-zahlung:last-of-type { border-bottom: 0; }
+.mz-datum { color: var(--text2); width: 46px; flex: none; }
+.mz-weg { font-size: .76rem; background: var(--fuell); padding: 1px 8px; border-radius: 99px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mz-weg.privat { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }
+.mz-weg.kaution { background: color-mix(in srgb, var(--blau) 15%, transparent); color: var(--blau); }
+.mz-betrag { margin-left: auto; font-weight: 600; }
+.mz-leer { font-size: .84rem; color: var(--text2); }
+.mz-hinweis { font-size: .78rem; margin-top: 4px; color: var(--text2); }
+.mz-hinweis.privat { color: var(--orange); } .mz-hinweis.doppelt { color: var(--schlecht); } .mz-hinweis.vorab, .mz-hinweis.mehr { color: var(--blau); }
+.mz-saldo { margin-top: 8px; font-size: .8rem; color: var(--schlecht); background: color-mix(in srgb, var(--rot) 12%, transparent); padding: 5px 10px; border-radius: 10px; }
+.mz-kaution { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--linie); }
+.mz-kaution .mz-titel { margin-top: 0; }
+.mz-kstand { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .82rem; color: var(--text2); }
+.mz-kstand b { color: var(--text); }
