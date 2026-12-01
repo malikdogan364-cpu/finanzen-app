@@ -178,7 +178,9 @@ function donut(items) {
   return `<div class="donut-wrap"><svg viewBox="0 0 150 150" role="img"><circle r="${r}" cx="75" cy="75" fill="none" stroke="var(--fuell)" stroke-width="22"/>${kreise}` +
     `<text x="75" y="73" text-anchor="middle" style="font-size:15px;font-weight:650;fill:var(--text)">${eur(total)}</text>` +
     `<text x="75" y="88" text-anchor="middle" style="font-size:8px">gesamt</text></svg>` +
-    `<div class="legende">${items.slice(0, 8).map(i => `<div><i style="background:${i.c}"></i><span>${esc(i.l)}</span><em>${Math.round(i.v / total * 100)} %</em></div>`).join('')}</div></div>`;
+    `<div class="legende">${items.slice(0, 8).map(i => i.akt
+      ? `<button class="leg-knopf" data-a="${esc(i.akt)}"><i style="background:${i.c}"></i><span>${esc(i.l)}</span><em>${Math.round(i.v / total * 100)} %</em></button>`
+      : `<div><i style="background:${i.c}"></i><span>${esc(i.l)}</span><em>${Math.round(i.v / total * 100)} %</em></div>`).join('')}</div></div>`;
 }
 function ring(anteil, farbe, text, unter) {
   const r = 38, C = 2 * Math.PI * r, a = Math.max(0, Math.min(1, anteil));
@@ -226,7 +228,8 @@ function sheetErsetzen(titel, html) {
 function sheetZeigen() {
   const s = stack[stack.length - 1];
   $('#sheet-titel').textContent = s.titel;
-  $('#sheet-inhalt').innerHTML = s.html; $('#sheet-inhalt').scrollTop = 0;
+  $('#sheet-inhalt').innerHTML = (stack.length === 1 && typeof tipp === 'function' ? tipp('sheet', 'Zum Schließen einfach <b>nach unten wischen</b>.') : '') + s.html;
+  $('#sheet-inhalt').scrollTop = 0;
   $('#sheet-back').hidden = stack.length < 2;
   const neu = $('#sheet').hidden;
   $('#sheet').hidden = false; $('#sheet-bg').hidden = false; document.body.style.overflow = 'hidden';
@@ -341,7 +344,11 @@ function kautionZeileHtml(vid, zahlungen) {
 function mieterKarte(k) {
   const st = MSTAT[k.status] || MSTAT.bald, anteil = k.soll ? Math.min(1, k.ist / k.soll) : 1;
   const rueck = (D.vermietung.rueckstaende || []).find(r => r.vertrag === k.vertrag);
-  return `<button class="mz-karte" data-a="s_mieter|${esc(k.vertrag)}"><div class="mz-kopf"><div><div class="mz-einheit">${esc(k.einheit)}</div>` +
+  const faellig = ['offen', 'teilweise'].includes(k.status) || !!rueck;
+  const aktionen = `<div class="mz-aktionen"><button data-a="f_miete|${esc(k.vertrag)}">＋ Zahlung</button>` +
+    (faellig ? `<button class="warn" data-a="erinnerung|${esc(k.vertrag)}">✉ Erinnern</button>` : '') +
+    `<button data-a="s_mieter|${esc(k.vertrag)}">Mieterkonto ›</button></div>`;
+  return `<div class="mz-karte" data-a="s_mieter|${esc(k.vertrag)}"><div class="mz-kopf"><div><div class="mz-einheit">${esc(k.einheit)}</div>` +
     `<div class="mz-name">${esc(k.mieter)}</div></div>${statChip(st)}</div>` +
     `<div class="mz-betraege"><b>${eur(k.ist)}</b> von ${eur(k.soll)}</div><div class="mz-balken"><div style="width:${Math.round(anteil * 100)}%;background:${st[1]}"></div></div>` +
     (k.zahler.length > 1 ? k.zahler.map(z => `<div class="mz-zahler"><span>${esc(z.name)}</span><span class="${z.ist >= z.soll - 0.5 ? 'pos' : 'neg'}">${eur(z.ist)} / ${eur(z.soll)}</span></div>`).join('') : '') +
@@ -350,7 +357,7 @@ function mieterKarte(k) {
       || `<div class="mz-leer">Noch keine Zahlung eingegangen</div>`) +
     k.hinweise.map(([a, t]) => `<div class="mz-hinweis ${a}">• ${esc(t)}</div>`).join('') +
     (rueck ? `<div class="mz-saldo">Rückstand insgesamt: <b>${eur(rueck.offen, true)}</b></div>` : '') +
-    kautionZeileHtml(k.vertrag, k.kaution_zahlungen) + `</button>`;
+    kautionZeileHtml(k.vertrag, k.kaution_zahlungen) + aktionen + `</div>`;
 }
 function kautionenHtml() {
   const ks = (D.vermietung.kautionen_neu || []).filter(k => k.status !== 'keine'); if (!ks.length) return '';
@@ -400,6 +407,8 @@ function cockpit() {
   // Reihenfolge nach Wichtigkeit: Geld da? → Muss ich was tun? → Was ist neu? → Zahlen → Termine → Verlauf
   const wl = wichtigListe();
   return kopf('Überblick', gruss, `${tage[d.getDay()]}, ${d.getDate()}. ${MONL[d.getMonth()]} ${d.getFullYear()}`) +
+    tipp('cockpit', 'Alles ist antippbar – Konten, Punkte, Kacheln. <b>Konten seitlich wischen</b>, das <b>Auge</b> oben verbirgt Beträge, ' +
+      'mit <b>+</b> unten rechts erfasst du Belege und Zahlungen.') +
     rueckblickBanner() + kontenHtml(['privat', 'vermietung'], 'Deine Konten') +
     `<h3>Zu erledigen ${wl.length ? `<small>${wl.length} Punkt${wl.length > 1 ? 'e' : ''}</small>` : ''}</h3>` + kurzListe(wl.map((w, i) => zeile({
       punkt: w.stufe === 'fehler' ? 'var(--rot)' : w.stufe === 'warnung' ? 'var(--orange)' : 'var(--blau)', akt: `s_wichtig|${i}`,
@@ -438,8 +447,9 @@ function vMietenNeu(ME) {                          // wie am PC: Monat wählen, 
   const soll = karten.reduce((s, k) => s + k.soll, 0), ist = karten.reduce((s, k) => s + k.ist, 0);
   const offenK = karten.filter(k => ['offen', 'teilweise'].includes(k.status)), offen = offenK.reduce((s, k) => s + Math.max(0, k.soll - k.ist), 0);
   const rueck = (D.vermietung.rueckstaende || []).reduce((s, r) => s + r.offen, 0);
-  let h = `<div class="monat-chips">${ms.map(m => `<button class="${m === S.mm ? 'an' : ''}" data-a="mm|${m}">${mKurz(m)}</button>`).join('')}</div>` +
-    `<div class="klein" style="margin-top:0">Miete ist fällig bis zum ${ME.faellig_tag}. des Monats · Karte antippen = Mieterkonto</div>` +
+  let h = tipp('mieten', '<b>Links/rechts wischen</b> wechselt den Monat. In jeder Karte direkt: <b>＋ Zahlung</b>, <b>Erinnern</b> oder das Mieterkonto.') +
+    `<div class="monat-chips">${ms.map(m => `<button class="${m === S.mm ? 'an' : ''}" data-a="mm|${m}">${mKurz(m)}</button>`).join('')}</div>` +
+    `<div class="klein" style="margin-top:0">Miete ist fällig bis zum ${ME.faellig_tag}. des Monats</div>` +
     `<div class="raster">` +
     kachel('s_mieten', `Bezahlt ${mKurz(S.mm)}`, `${fertig} von ${karten.length}`,
       `<span class="mini-balken"><i style="width:${karten.length ? Math.round(fertig / karten.length * 100) : 0}%"></i></span>`, karten.length && fertig === karten.length ? 'gut' : '') +
@@ -538,6 +548,7 @@ function privat() {
   const dE = z.einnahmen - typ.einnahmen, dA = z.ausgaben - typ.ausgaben;
   const gr = nachGruppe(m, 'a'), kat = nachKategorie(m, 'a'), schn = schnittKat(m, 'a');
   let h = kopf('Privat', 'Private Finanzen') +
+    tipp('privat', '<b>Links/rechts wischen</b> wechselt den Monat. Kacheln, Gruppen und Kategorien antippen = die Buchungen dahinter.') +
     `<div class="monat-nav"><button data-a="pm|-1" ${i <= 0 ? 'disabled' : ''}>‹</button><b>${mLang(m)}${m === D.monat ? ' <span class="chip">läuft</span>' : ''}</b>` +
     `<button data-a="pm|1" ${i >= ml.length - 1 ? 'disabled' : ''}>›</button></div>` +
     `<div class="raster">` +
@@ -545,7 +556,7 @@ function privat() {
     kachel('p_aus', 'Ausgaben', eur(z.ausgaben), `${vz(dA)} ggü. typisch`, dA > 0 ? 'schlecht' : 'gut') +
     kachel('p_saldo', 'Übrig', eur(z.saldo), 'Einnahmen − Ausgaben', z.saldo >= 0 ? 'gut' : 'schlecht') +
     kachel('p_quote', 'Sparquote', z.sparquote == null ? '–' : pct(z.sparquote, 0), 'übrig ÷ Einnahmen') + `</div>`;
-  if (gr.length) h += `<h3>Wofür das Geld ausgegeben wird</h3><div class="karte">${donut(gr)}</div>`;
+  if (gr.length) h += `<h3>Wofür das Geld ausgegeben wird <small>Gruppe antippen</small></h3><div class="karte">${donut(gr.map(g => ({...g, akt: `s_gruppe|${m}|${g.l}`})))}</div>`;
   if (kat.length) h += `<h3>Kategorien <small>antippen für Details · Strich = Ø 6 Monate</small></h3>` +
     kurzBalken(kat.map((k, j) => ({l: k.k, v: k.v, avg: schn.get(k.k), c: farbeGruppe(k.g, j), akt: `s_kat|${m}|a|${k.k}`})), 6);
   h += `<h3>Verlauf <small>auf einen Monat tippen</small></h3><div class="karte">` +
@@ -605,13 +616,22 @@ function sucheFilter() {
 function sucheErgebnis() {
   const r = sucheFilter(), rein = r.filter(b => b[2] > 0 && b[8] !== 'neutral').reduce((s, b) => s + b[2], 0),
     raus = r.filter(b => b[2] < 0 && b[8] !== 'neutral').reduce((s, b) => s + b[2], 0);
-  return `<div class="summe">${nf0.format(r.length)} Buchungen · rein ${eur(rein)} · raus ${eur(raus)}</div>` +
-    liste(r.slice(0, S.limit).map(buchRow)) +
+  const filterAn = S.bereich !== 'alle' || S.zeit !== 'alle' || S.betrag !== 'alle' || S.konto !== 'alle' || S.art !== 'alle' || S.q;
+  // nach Monat gruppiert, mit Summe je Monat – so sieht man sofort, wann wie viel war
+  const gruppen = [];
+  r.slice(0, S.limit).forEach(b => { const m = b[1].slice(0, 7), g = gruppen[gruppen.length - 1];
+    if (g && g.m === m) g.b.push(b); else gruppen.push({m, b: [b]}); });
+  return `<div class="summe">${nf0.format(r.length)} Buchungen · rein ${eur(rein)} · raus ${eur(raus)}` +
+    (filterAn ? ` · <button class="lnk" data-a="filter_weg">Filter zurücksetzen</button>` : '') + `</div>` +
+    (r.length ? gruppen.map(g => { const s = r.filter(b => b[1].slice(0, 7) === g.m).reduce((x, b) => x + b[2], 0);
+      return `<div class="monat-kopf"><span>${mLang(g.m)}</span><span class="${ton(s)}">${eur(s)}</span></div>` + liste(g.b.map(buchRow)); }).join('')
+      : `<div class="karte leer">Nichts gefunden.${filterAn ? ' Filter lockern oder <button class="lnk" data-a="filter_weg">zurücksetzen</button>.' : ''}</div>`) +
     (r.length > S.limit ? `<button class="knopf hell" data-a="mehr_treffer">Weitere ${Math.min(60, r.length - S.limit)} anzeigen</button>` : '');
 }
 function suche() {
   const chip = (k, l, w, an) => `<button class="${an ? 'an' : ''}" data-a="sf|${k}|${w}">${l}</button>`;
   return kopf('Suche', 'Buchungen', `${nf0.format(D.buchungen.length)} Buchungen auf allen Konten`) +
+    tipp('suche', 'Name, Verwendungszweck oder Betrag eintippen – z. B. <b>680</b>. Buchung antippen = Details, Kategorie ändern, alle vom selben Empfänger.') +
     `<div class="suche"><span>⌕</span><input id="q" type="search" placeholder="Name, Zweck oder Betrag …" value="${esc(S.q)}" autocomplete="off" autocapitalize="none" enterkeyhint="search"></div>` +
     `<div class="filter">${[['alle', 'Alle'], ['vermietung', 'Vermietung'], ['privat', 'Privat']].map(([k, l]) => chip('bereich', l, k, S.bereich === k)).join('')}` +
     `${[['alle', 'Alle Zeit'], ['monat', 'Dieser Monat'], ['30', '30 Tage'], ['jahr', 'Dieses Jahr']].map(([k, l]) => chip('zeit', l, k, S.zeit === k)).join('')}</div>` +
@@ -626,7 +646,8 @@ function suche() {
 function mehr() {
   const gesp = S.gesp && S.gesp.modus === 'gesperrt', t = D.termine;
   const bald = new Date(new Date(D.heute).getTime() + 42 * 864e5).toISOString().slice(0, 10), naechste = t.filter(x => x.datum <= bald);
-  return kopf('Werkzeuge & Einstellungen', 'Mehr') + werkzeugeHtml() + todosHtml() + erfassungenHtml() +
+  return kopf('Werkzeuge & Einstellungen', 'Mehr') +
+    tipp('mehr', 'To-dos mit dem <b>Kreis</b> abhaken. Was du am Handy erfasst oder änderst, geht mit <b>„An PC senden“</b> an den PC.') + werkzeugeHtml() + todosHtml() + erfassungenHtml() +
     `<h3>Termine & Fristen <small>nächste 6 Wochen</small></h3>` + liste((naechste.length ? naechste : t.slice(0, 3)).map(terminZeile)) +
     (t.length > naechste.length ? `<button class="mehr-knopf" data-a="s_termine">Alle ${t.length} Termine anzeigen</button>` : '') +
     // Einstellungen als ruhige Liste (statt vieler großer Knöpfe) – Schalter rechts, Gefährliches getrennt darunter
@@ -784,8 +805,12 @@ const AKT = {
   s_pmonat: m => { S.pm = m; render(); sheetSaldo(m); },
   s_konto: k => sheetKonto(k), s_kautionen: () => sheetKautionen(),
   s_neu: () => { const n = neueBuchungen(); sheet('Neu seit deinem letzten Besuch', `<div class="unterz">${n.length} Buchungen</div>` + liste(n.map(buchRow))); },
-  gesehen: async () => { S.gesehen = D.stand; try { await DB.set('gesehen', S.gesehen); } catch (e) { /* ok */ } toast('Alles gesehen'); render(); },
+  gesehen: async () => {
+    const vorher = S.gesehen; S.gesehen = D.stand; try { await DB.set('gesehen', S.gesehen); } catch (e) { /* ok */ } render();
+    toastAktion('Alles als gesehen markiert', 'Rückgängig', async () => { S.gesehen = vorher; try { await DB.set('gesehen', vorher); } catch (e) { /* ok */ } render(); });
+  },
   mm: m => { S.mm = m; render(); },
+  filter_weg: () => { Object.assign(S, {q: '', bereich: 'alle', zeit: 'alle', betrag: 'alle', konto: 'alle', art: 'alle', limit: 60}); render(); },
   datei_laden: () => {
     const f = Object.assign(document.createElement('input'), {type: 'file'});
     f.onchange = () => { if (f.files[0]) dateiGewaehlt(f.files[0]); };
