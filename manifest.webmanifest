@@ -3,7 +3,6 @@
   "short_name": "Finanzen",
   "description": "Vermietung und private Finanzen – lokal auf deinem Handy, offline.",
   "lang": "de",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
