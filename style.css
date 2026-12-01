@@ -334,3 +334,13 @@ button.alt { display: block; width: 100%; text-align: left; font: inherit; borde
 .mz-kaution .mz-titel { margin-top: 0; }
 .mz-kstand { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .82rem; color: var(--text2); }
 .mz-kstand b { color: var(--text); }
+
+/* Privatmodus: Auge oben rechts, sensible Beträge unscharf */
+.kopf-knoepfe { display: flex; align-items: center; gap: 6px; }
+.auge { width: 32px; height: 32px; border-radius: 999px; background: var(--karte); box-shadow: 0 1px 3px rgba(0,0,0,.08);
+        display: inline-flex; align-items: center; justify-content: center; color: var(--text2); flex: none; }
+.auge svg { width: 18px; height: 18px; }
+.auge.an { background: var(--blau); color: #fff; }
+.sens { display: inline-block; transition: filter .25s ease; }
+body.geheim .sens, body.geheim .sens-flaeche { filter: blur(9px); -webkit-user-select: none; user-select: none; }
+.sens-flaeche { transition: filter .25s ease; }
