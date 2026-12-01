@@ -142,7 +142,7 @@ async function schluesselLaden() {
 
 // ====================================================================== Zustand
 let D = null;                                   // entschlüsselte Momentaufnahme
-const S = {tab: 'cockpit', vtab: 'mieten', pm: null, q: '', bereich: 'alle', zeit: 'alle', limit: 60, gesp: null, datei: null};
+const S = {tab: 'cockpit', vtab: 'mieten', pm: null, q: '', bereich: 'alle', zeit: 'alle', betrag: 'alle', konto: 'alle', art: 'alle', limit: 60, gesp: null, datei: null};
 
 // ====================================================================== Diagramme (SVG, ohne Bibliothek)
 // schritte: [Bezeichnung, Betrag, optional Aktion] – mit Aktion ist die Zeile antippbar (Drill-down)
@@ -400,7 +400,7 @@ function cockpit() {
   // Reihenfolge nach Wichtigkeit: Geld da? → Muss ich was tun? → Was ist neu? → Zahlen → Termine → Verlauf
   const wl = wichtigListe();
   return kopf('Überblick', gruss, `${tage[d.getDay()]}, ${d.getDate()}. ${MONL[d.getMonth()]} ${d.getFullYear()}`) +
-    kontenHtml(['privat', 'vermietung'], 'Deine Konten') +
+    rueckblickBanner() + kontenHtml(['privat', 'vermietung'], 'Deine Konten') +
     `<h3>Zu erledigen ${wl.length ? `<small>${wl.length} Punkt${wl.length > 1 ? 'e' : ''}</small>` : ''}</h3>` + kurzListe(wl.map((w, i) => zeile({
       punkt: w.stufe === 'fehler' ? 'var(--rot)' : w.stufe === 'warnung' ? 'var(--orange)' : 'var(--blau)', akt: `s_wichtig|${i}`,
       titel: esc(w.titel), unter: esc((w.text || '').slice(0, 90)), rechts: w.betrag ? eur(w.betrag) : null})).concat(
@@ -592,6 +592,11 @@ function sucheFilter() {
     if (S.zeit === 'monat' && b[1].slice(0, 7) !== D.monat) return false;
     if (S.zeit === '30' && (jetzt - new Date(b[1]).getTime()) / 864e5 > 30) return false;
     if (S.zeit === 'jahr' && b[1].slice(0, 4) !== D.heute.slice(0, 4)) return false;
+    if (S.betrag !== 'alle' && Math.abs(b[2]) < +S.betrag) return false;
+    if (S.konto !== 'alle' && (S.konto === 'karte' ? !String(b[5]).startsWith('KK') : b[5] !== S.konto)) return false;
+    if (S.art === 'rein' && b[2] <= 0) return false;
+    if (S.art === 'raus' && b[2] >= 0) return false;
+    if (S.art === 'mieten' && !(b[6] === 'V' && /miete|kaution/i.test(b[7]))) return false;
     if (!toks.length) return true;
     const text = (b[3] + ' ' + b[4] + ' ' + b[7] + ' ' + b[5] + ' ' + dDe(b[1])).toLowerCase();
     return toks.every((t, i) => text.includes(t) || (nums[i] != null && Math.abs(Math.abs(b[2]) - nums[i]) < 0.005));
@@ -610,6 +615,11 @@ function suche() {
     `<div class="suche"><span>⌕</span><input id="q" type="search" placeholder="Name, Zweck oder Betrag …" value="${esc(S.q)}" autocomplete="off" autocapitalize="none" enterkeyhint="search"></div>` +
     `<div class="filter">${[['alle', 'Alle'], ['vermietung', 'Vermietung'], ['privat', 'Privat']].map(([k, l]) => chip('bereich', l, k, S.bereich === k)).join('')}` +
     `${[['alle', 'Alle Zeit'], ['monat', 'Dieser Monat'], ['30', '30 Tage'], ['jahr', 'Dieses Jahr']].map(([k, l]) => chip('zeit', l, k, S.zeit === k)).join('')}</div>` +
+    `<div class="filter">${[['alle', 'Rein & raus'], ['rein', '↓ Eingänge'], ['raus', '↑ Ausgaben'], ['mieten', 'Mieten & Kaution']].map(([k, l]) => chip('art', l, k, S.art === k)).join('')}` +
+    `${[['alle', 'Jeder Betrag'], ['100', 'ab 100 €'], ['500', 'ab 500 €']].map(([k, l]) => chip('betrag', l, k, S.betrag === k)).join('')}` +
+    `<select id="konto_sel" aria-label="Konto"><option value="alle">Alle Konten</option><option value="karte"${S.konto === 'karte' ? ' selected' : ''}>Nur Kreditkarte</option>` +
+    [...new Set(D.buchungen.map(b => b[5]).filter(Boolean))].map(k => { const n = (D.konten_karten || []).find(x => x.kennung === k);
+      return `<option value="${esc(k)}"${S.konto === k ? ' selected' : ''}>${esc(n ? (n.titel || k) : k)}</option>`; }).join('') + `</select></div>` +
     `<div id="erg">${sucheErgebnis()}</div>`;
 }
 
@@ -624,6 +634,7 @@ function mehr() {
       einstellung({titel: 'Daten aktualisieren', unter: (syncCfg() ? 'automatisch vom PC' : 'per Datei') + ' · Stand ' + standText(D.stand), akt: 'sync_jetzt', rechts: '<span class="ein-symbol">↻</span>'}),
       einstellung({titel: 'Privatmodus', unter: 'Kontostände & Vermögen unscharf – auch oben über das Auge', akt: 'geheim', schalter: !!S.geheim}),
       einstellung({titel: 'Passwort beim Öffnen', unter: 'Die App öffnet sich nur mit deinem Passwort', akt: gesp ? 'schutz_aus' : 'schutz_an', schalter: gesp}),
+      ...neuEinstellungen(),
       einstellung({titel: 'Datei von Hand laden', unter: 'Handy-Datei (.finhandy) vom PC', akt: 'datei_laden', pfeil: true}),
       einstellung({titel: 'App aktualisieren', unter: `neueste Version laden <span id="app_version"></span>`, akt: 'app_update', pfeil: true}),
     ]) +
@@ -682,7 +693,8 @@ function sheetWichtig(i) {
     (w.text ? `<div class="karte" style="line-height:1.5">${esc(w.text)}</div>` : '') +
     (r && r.monate.length ? `<h3>Offene Monate</h3>` + liste(r.monate.map(x => zeile({punkt: x.ist > 0 ? 'var(--orange)' : 'var(--rot)', titel: mLang(x.monat),
       unter: `Soll ${eur(x.soll, true)} · bezahlt ${eur(x.ist, true)}`, rechts: `<span class="neg">${eur(x.ist - x.soll)}</span>`, akt: `s_mmonat|${w.vertrag}|${x.monat}`}))) : '') +
-    (w.vertrag ? `<button class="knopf" data-a="s_mieter|${esc(w.vertrag)}">Mieterkonto öffnen</button>` : ''));
+    (w.vertrag && w.betrag ? `<button class="knopf" data-a="erinnerung|${esc(w.vertrag)}">Zahlungserinnerung schicken</button>` : '') +
+    (w.vertrag ? `<button class="knopf hell" data-a="s_mieter|${esc(w.vertrag)}">Mieterkonto öffnen</button>` : ''));
 }
 function sheetMonat(m) {
   const x = P().monate.find(a => a.monat === m); if (!x) return;
@@ -748,7 +760,9 @@ function sheetBuchung(id) {
   sheet('Buchung', `<div class="gross ${ton(b[2])}">${eur(b[2], true)}</div><div class="unterz">${esc(b[3] || '–')}</div><div class="karte">` +
     kv('Datum', dDe(b[1])) + kv('Verwendungszweck', esc(b[4] || '–')) + kv('Konto', esc(b[5] || '–')) +
     kv('Bereich', b[6] === 'V' ? 'Vermietung' : 'Privat') + kv('Kategorie', esc(b[7])) + (b[9] ? kv('Objekt', esc(b[9])) : '') +
-    (b[10] ? kv('Vertrag', esc(b[10])) : '') + kv('Beleg', b[11] ? 'abgelegt (am PC)' : 'keiner') + `</div>` + gleicherEmpfaenger(b));
+    (b[10] ? kv('Vertrag', esc(b[10])) : '') + kv('Beleg', b[11] ? 'abgelegt (am PC)' : 'keiner') + `</div>` +
+    (katAenderung(b[0]) ? `<div class="karte tipp">Kategorie geändert auf <b>${esc(katAenderung(b[0]).kategorie)}</b> – wird mit „An PC senden“ übernommen.</div>` : '') +
+    `<button class="knopf hell" data-a="kat_aendern|${b[0]}">Kategorie ändern</button>` + gleicherEmpfaenger(b));
 }
 
 // ====================================================================== Aktionen
@@ -821,6 +835,7 @@ document.addEventListener('click', e => {
 $('#sheet-zu').onclick = sheetZu; $('#sheet-bg').onclick = sheetZu; $('#sheet-back').onclick = sheetZurueck;
 document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; S.limit = 60; $('#erg').innerHTML = sucheErgebnis(); } });
 document.addEventListener('change', e => {
+  if (e.target.id === 'konto_sel') { S.konto = e.target.value; S.limit = 60; $('#erg').innerHTML = sucheErgebnis(); return; }
   if (e.target.type === 'file' && ['datei', 'datei2'].includes(e.target.id) && e.target.files[0]) { dateiGewaehlt(e.target.files[0]); e.target.value = ''; }
 });
 
@@ -839,7 +854,13 @@ function render() {
   catch (e) { $('#app').innerHTML = `<div class="karte"><b>Anzeige-Fehler</b><div class="klein">${esc(e.message)}<br>Bitte die Datei neu laden (Mehr → Neue Daten laden).</div></div>`; console.error(e); }
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="${S.tab === k ? 'an' : ''}" data-a="tab|${k}">${ICONS[k]}${l}</button>`).join('');
 }
-function zeigeApp() { $('#tabs').hidden = false; $('#fab').hidden = false; render(); }
+function zeigeApp() {
+  if (S.gesperrtUI) return;                              // Face-ID-Sperre: neue Daten im Hintergrund öffnen die App nicht
+  $('#tabs').hidden = false; $('#fab').hidden = false; render();
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {   // Benachrichtigung angetippt
+  if (e.data && e.data.ziel === 'mieten' && D && !S.gesperrtUI) { S.tab = 'vermietung'; S.vtab = 'mieten'; S.mm = null; render(); scrollTo(0, 0); }
+});
 function zeigeWillkommen(hinweis = '') {
   $('#tabs').hidden = true; $('#fab').hidden = true;
   const s = syncCfg();
@@ -1052,7 +1073,13 @@ async function start() {
   if (gesp && gesp.daten && gesp.daten.sync) await syncCfgMerken(gesp.daten.sync);
   await schluesselLaden();
   if (typeof erfassungenLaden === 'function') await erfassungenLaden();
-  if (gesp && gesp.modus === 'offen' && gesp.daten) { D = gesp.daten; zeigeApp(); }
+  await neuLaden();
+  const ziel = (location.hash.match(/ziel=(\w+)/) || [])[1];
+  if (ziel === 'mieten') { S.tab = 'vermietung'; S.vtab = 'mieten'; }       // aus einer Benachrichtigung geöffnet
+  if (gesp && gesp.modus === 'offen' && gesp.daten) {
+    D = gesp.daten;
+    if (S.faceid) zeigeSperre(); else { zeigeApp(); if (S.startHeute && !ziel) zeigeHeute(); }
+  }
   else if (gesp && gesp.datei) zeigePasswort(gesp.datei, '', 'entsperren');
   else zeigeWillkommen();
   syncStarten();                                   // erst den gespeicherten Stand zeigen, dann still nachsehen
