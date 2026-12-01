@@ -241,7 +241,7 @@ Object.assign(AKT, {
 });
 
 function erfassungenHtml() {
-  if (!ERF.length) return `<h3>Unterwegs erfasst</h3><div class="liste"><div class="leer">Noch nichts. Tippe unten rechts auf <b>+</b>.</div></div>`;
+  if (!ERF.length) return '';                       // leer: kein eigener Block – das + unten rechts erklärt sich selbst
   const offen = ERF.filter(e => !e.gesendet).length;
   return `<h3>Unterwegs erfasst <small>${offen} noch nicht gesendet</small></h3>` + liste(ERF.map(e => zeile({
     punkt: e.gesendet ? 'var(--gruen)' : 'var(--orange)', akt: `erf_weg|${e.id}`,
