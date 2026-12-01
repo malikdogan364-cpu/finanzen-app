@@ -828,8 +828,12 @@ function zeigeWillkommen(hinweis = '') {
          `<button class="knopf" data-a="sync_jetzt">Vom PC holen</button>` +
          `<label class="knopf hell">Stattdessen Datei auswählen<input type="file" id="datei" hidden></label>`
        : `<p>Deine Vermietung und privaten Finanzen – offline und nur auf diesem Handy.<br>Am PC unter <b>Einstellungen → Handy</b> ` +
-         `den <b>QR-Code</b> mit der Handy-Kamera scannen – dann kommt alles automatisch. Oder die Datei von dort laden:</p>` +
-         `<label class="knopf">Datei auswählen<input type="file" id="datei" hidden></label>`) +
+         `den <b>QR-Code</b> mit der Handy-Kamera scannen – dann kommt alles automatisch.</p>` +
+         `<p class="klein">App auf dem Home-Bildschirm? Die hat einen eigenen Speicher. Dann hier den Einrichtungs-Link einfügen ` +
+         `(Kamera auf den QR-Code → Link lange drücken → „Kopieren“, oder am PC „Link stattdessen kopieren“):</p>` +
+         `<input class="feld" id="link_ein" type="url" placeholder="Einrichtungs-Link einfügen" autocomplete="off" autocapitalize="none">` +
+         `<button class="knopf" data-a="link_ein">Verbinden</button>` +
+         `<label class="knopf hell">Oder eine Datei laden<input type="file" id="datei" hidden></label>`) +
     `<div class="hinweis-fehler">${esc(hinweis)}</div>` +
     `<p class="klein">Verschlüsselt – geöffnet wird nur hier auf dem Gerät, mit deinem Passwort.</p></div>`;
 }
@@ -874,14 +878,25 @@ async function syncCfgMerken(s) {
 async function syncCfgLaden() {
   try { S.syncCfg = (await DB.get('sync_cfg')) || JSON.parse(localStorage.getItem('fin_sync_cfg') || 'null'); } catch (e) { S.syncCfg = null; }
 }
-function syncAusLink() {                                   // …/finanzen-app/#sync=<base64url> (Teil nach # geht nie an einen Server)
-  const m = location.hash.match(/sync=([A-Za-z0-9_\-]+)/); if (!m) return null;
+// …/finanzen-app/#sync=<base64url> (Teil nach # geht nie an einen Server). Der Link bleibt bewusst in der Adresse stehen:
+// Wird die App so zum Home-Bildschirm hinzugefügt, startet das Symbol mit diesem Link – iOS gibt der Home-Bildschirm-App
+// nämlich einen eigenen, leeren Speicher, und so richtet sie sich beim ersten Öffnen selbst ein.
+function syncAusText(text) {
+  const m = String(text || '').match(/sync=([A-Za-z0-9_\-]+)/); if (!m) return null;
   try {
-    const s = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
-    history.replaceState(null, '', location.pathname + location.search);
+    let b = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+    const s = JSON.parse(atob(b));
     return s && s.repo && s.token ? {repo: s.repo, pfad: s.pfad || 'finanzen.finhandy', token: s.token} : null;
   } catch (e) { return null; }
 }
+const syncAusLink = () => syncAusText(location.hash) || syncAusText(location.search);
+AKT.link_ein = async () => {
+  let t = ($('#link_ein') || {}).value || '';
+  if (!t && navigator.clipboard && navigator.clipboard.readText) { try { t = await navigator.clipboard.readText(); } catch (e) { /* ok */ } }
+  const s = syncAusText(t);
+  if (!s) { toast('Das ist kein Einrichtungs-Link – am PC unter Einstellungen → Handy kopieren'); return; }
+  await syncCfgMerken(s); toast('Verbunden – Daten werden geholt …'); syncHolen(true);
+};
 function syncAnzeige() {
   document.querySelectorAll('.stand-chip').forEach(el => { el.outerHTML = standChip(); });
   const g = document.getElementById('sync_info'); if (g) g.innerHTML = syncInfoHtml();
