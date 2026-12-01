@@ -963,9 +963,12 @@ function syncStarten() {
 }
 AKT.sync_jetzt = () => {
   if (syncCfg()) return syncHolen(true);
-  const f = Object.assign(document.createElement('input'), {type: 'file'});   // noch ohne Übertragung: Datei wählen
-  f.onchange = () => { if (f.files[0]) dateiGewaehlt(f.files[0]); };
-  f.click();
+  // Noch ohne Abholschlüssel: erklären statt kommentarlos die Dateiauswahl zu öffnen
+  sheet('Automatisch aktualisieren', `<div class="karte" style="line-height:1.5">Dieses Handy weiß noch nicht, wo es die neuen Daten abholen soll.<br><br>` +
+    `<b>Einmalig:</b> Am PC im Dashboard <b>Einstellungen → Handy → „Handy verbinden – QR-Code scannen“</b> öffnen und den Code ` +
+    `mit der iPhone-<b>Kamera</b> scannen. Danach einmal das Handy-Passwort eingeben – ab dann kommt jeder neue Stand von selbst ` +
+    `(Herunterziehen oder hier antippen = sofort holen).</div>` +
+    `<label class="knopf hell">Stattdessen eine Datei laden<input type="file" id="datei2" hidden></label>`);
 };
 AKT.sync_passwort = () => { const d = SYNC.wartend; SYNC.wartend = null; if (d) zeigePasswort(d, '', 'neu'); };
 function zeigePasswort(datei, fehler = '', modus = 'neu') {
