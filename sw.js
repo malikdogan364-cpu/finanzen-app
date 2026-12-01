@@ -1,8 +1,8 @@
 /* Service Worker: legt die App (nur Code, keine Daten) im Zwischenspeicher ab, damit sie offline startet.
    App-Dateien: zuerst aus dem Netz (immer die neueste Version), ohne Netz aus dem Speicher.
    Texterkennung (ocr/): aus dem Speicher (groß, ändert sich nie). */
-const VERSION = 'finanzen-v20';       // bei jeder Änderung an der App hochzählen
-const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'erfassen.js', 'werkzeuge.js', 'details.js', 'manifest.webmanifest',
+const VERSION = 'finanzen-v21';       // bei jeder Änderung an der App hochzählen
+const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'erfassen.js', 'werkzeuge.js', 'details.js', 'neu.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'logos/sparkasse.png', 'logos/n26.png', 'logos/norisbank.png', 'logos/easybank.png', 'logos/paypal.png'];
 
@@ -32,4 +32,20 @@ self.addEventListener('fetch', e => {
       return r;
     }).catch(() => caches.match(e.request, {ignoreSearch: true}).then(t => t || caches.match('index.html')))
   );
+});
+
+// Benachrichtigungen vom PC (Web Push): anzeigen und beim Antippen die App öffnen
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = {text: e.data ? e.data.text() : ''}; }
+  e.waitUntil(self.registration.showNotification(d.titel || 'Finanzen', {
+    body: d.text || '', tag: d.tag || undefined, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: {ziel: d.ziel || ''}}));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const ziel = './' + (e.notification.data && e.notification.data.ziel ? '#ziel=' + e.notification.data.ziel : '');
+  e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(l => {
+    for (const c of l) { if ('focus' in c) { c.postMessage({ziel: e.notification.data && e.notification.data.ziel}); return c.focus(); } }
+    return self.clients.openWindow(ziel);
+  }));
 });
