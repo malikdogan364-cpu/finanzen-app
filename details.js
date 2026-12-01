@@ -60,8 +60,10 @@ function offeneTodos() {
   });
 }
 const PRIO = {hoch: 'var(--rot)', mittel: 'var(--orange)', niedrig: 'var(--grau)'};
-const todoZeile = t => zeile({punkt: PRIO[t.prio] || 'var(--grau)', titel: esc(t.titel), akt: `s_todo|${t.id}`, fett: false,
-  unter: [t.faellig ? 'fällig ' + dDe(t.faellig) : '', t.prio ? 'Wichtigkeit ' + t.prio : ''].filter(Boolean).join(' · ')});
+// Kreis links = direkt abhaken, Rest der Zeile = Details
+const todoZeile = t => `<div class="zeile todo-zeile" data-todo="${t.id}"><button class="haken" data-a="todo_haken|${t.id}" aria-label="Abhaken" ` +
+  `style="--pf:${PRIO[t.prio] || 'var(--grau)'}"></button><button class="tx" data-a="s_todo|${t.id}"><b>${esc(t.titel)}</b>` +
+  `<small>${[t.faellig ? 'fällig ' + dDe(t.faellig) : '', t.prio ? 'Wichtigkeit ' + t.prio : ''].filter(Boolean).join(' · ')}</small></button></div>`;
 function todosKurz() {
   const t = offeneTodos(); if (!t.length) return [];
   return [zeile({punkt: 'var(--grau)', titel: 'To-dos', unter: esc(t[0].titel.slice(0, 70)), rechts: `${t.length} offen`, akt: 's_todos', fett: false})];
@@ -69,7 +71,7 @@ function todosKurz() {
 function todosHtml() {
   const t = offeneTodos();
   if (!D.todos) return '';
-  return `<h3>To-dos <small>${t.length} offen · antippen zum Abhaken</small></h3>` +
+  return `<h3>To-dos <small>${t.length} offen · Kreis = abhaken</small></h3>` +
     (t.length ? kurzListe(t.map(todoZeile), 4) : liste([zeile({punkt: 'var(--gruen)', titel: 'Alles erledigt'})]));
 }
 function sheetTodos() {
