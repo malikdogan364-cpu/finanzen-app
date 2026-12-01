@@ -71,7 +71,7 @@ function altHinweis() {
   const tage = Math.floor((Date.now() - new Date(D.stand).getTime()) / 864e5);
   if (tage < 3) return '';
   return `<div class="alt">Stand vom ${dDe(D.stand)} – vor ${tage} Tagen. ` +
-    (D.sync ? 'Sobald das Dashboard am PC läuft, kommt der neue Stand von selbst.' : 'Am PC eine neue Datei erstellen und unter „Mehr“ laden.') + '</div>';
+    (syncCfg() ? 'Sobald das Dashboard am PC läuft, kommt der neue Stand von selbst.' : 'Am PC eine neue Datei erstellen und unter „Mehr“ laden.') + '</div>';
 }
 function toast(t) {
   const el = $('#toast'); el.textContent = t; el.hidden = false;
@@ -261,6 +261,122 @@ function standardMonat() {
 const buchRow = b => zeile({titel: esc(b[3] || '–'), akt: `s_buch|${b[0]}`, rechts: `<span class="${ton(b[2])}">${eur(b[2], true)}</span>`,
   unter: `${dDe(b[1])} · ${esc(b[7])}${b[11] ? ' · Beleg' : ''}${b[4] ? '<br>' + esc(b[4].slice(0, 80)) : ''}`});
 
+// ====================================================================== Wie am PC: Kontostände, Neu-seit, Mieterkarten, Kautionen
+const kontenKarten = bereich => (D.konten_karten || []).filter(k => k.bereich === bereich);
+function kontenHtml(bereich, titel) {
+  const ks = kontenKarten(bereich); if (!ks.length) return '';
+  const guthaben = ks.filter(k => !k.karte && k.betrag != null).reduce((s, k) => s + k.betrag, 0);
+  const offen = ks.filter(k => k.karte && k.karte_info && k.karte_info.offen != null).reduce((s, k) => s + k.karte_info.offen, 0);
+  return `<h3>${titel} <small>${eur(guthaben, true)} zusammen${offen ? ' · Karte offen ' + eur(offen) + ' · bleibt ' + eur(guthaben - offen) : ''}</small></h3>` +
+    `<div class="konten-reihe">` + ks.map(k => `<button class="konto-karte" data-a="s_konto|${esc(k.kennung)}" style="--kf:${esc(k.farbe)}">` +
+      `<div class="kk-kopf">${k.logo ? `<img src="logos/${esc(k.logo)}.png" alt="${esc(k.titel)}">` : `<i>${esc((k.titel || '?')[0])}</i>`}` +
+      `<span class="kk-art${k.karte ? ' karte' : k.bereich === 'vermietung' ? ' wohnung' : ''}">${esc(k.art)}</span></div>` +
+      `<div class="kk-name">${esc(k.name)}</div><div class="kk-label">${esc(k.label)}</div>` +
+      `<div class="kk-wert${k.karte ? ' offen' : k.betrag < 0 ? ' neg' : ''}">${k.betrag == null ? '–' : eur(k.betrag, true)}</div>` +
+      `<div class="kk-unter">${esc(k.unter)}</div></button>`).join('') + `</div>`;
+}
+function sheetKonto(kennung) {
+  const k = (D.konten_karten || []).find(x => x.kennung === kennung); if (!k) return;
+  const bu = D.buchungen.filter(b => b[5] === kennung).slice(0, 12);
+  let h = (k.logo ? `<img class="kk-logo-gross" src="logos/${esc(k.logo)}.png" alt="">` : '') +
+    `<div class="gross${k.karte ? '' : ' ' + ton(k.betrag || 0)}">${k.betrag == null ? '–' : eur(k.betrag, true)}</div>` +
+    `<div class="unterz">${esc(k.label)} · ${esc(k.name)} · ${esc(k.unter)}</div>`;
+  const i = k.karte_info;
+  if (i) {
+    const z = [];
+    if (i.letzte_zahlung) z.push(zeile({punkt: 'var(--gruen)', titel: 'Letzte Abbuchung', unter: eur(i.letzte_zahlung[1], true) + ' beglichen', rechts: dKurz(i.letzte_zahlung[0]), fett: false}));
+    if (i.abbuchung) z.push(zeile({punkt: 'var(--blau)', titel: 'Vom Girokonto abgebucht', unter: 'Konto ' + esc(i.abbuchung[2]), rechts: eur(i.abbuchung[1], true) + ' · ' + dKurz(i.abbuchung[0]), fett: false}));
+    if (i.naechste) z.push(zeile({punkt: 'var(--orange)', titel: 'Nächste Abbuchung voraussichtlich', unter: 'Betrag laut nächster Abrechnung', rechts: 'ca. ' + dKurz(i.naechste), fett: false}));
+    if (i.bis) z.push(zeile({punkt: 'var(--grau)', titel: 'Kartenumsätze bekannt bis', unter: `neuere kommen mit der nächsten ${esc(i.bank || 'Karten')}-Datei`, rechts: dKurz(i.bis), fett: false}));
+    h += liste(z) + (i.offen == null ? `<div class="klein">Den genauen offenen Betrag einmal am PC eintragen (Cockpit → Kreditkarte antippen) – danach rechnet das Dashboard selbst weiter.</div>` : '');
+  }
+  h += `<h3>Letzte Buchungen</h3>` + liste(bu.map(buchRow));
+  sheet(k.karte ? (k.titel || 'Kreditkarte') : k.name, h);
+}
+// „Neu seit deinem letzten Besuch“ – gemerkt wird hier auf dem Handy (unabhängig vom PC)
+function neuSeit() { return S.gesehen || (D && D.stand ? new Date(new Date(D.stand).getTime() - 3 * 864e5).toISOString().slice(0, 16) : ''); }
+const neueBuchungen = () => D.buchungen.filter(b => b[12] && b[12] > neuSeit());
+function neuHtml() {
+  const n = neueBuchungen();
+  const seit = neuSeit(), seitText = seit ? dKurz(seit) + ' ' + seit.slice(11, 16) : '';
+  let h = `<h3>Neu seit deinem letzten Besuch <small>seit ${seitText}</small></h3>`;
+  if (!n.length) return h + `<div class="karte leer">Nichts Neues – alles auf dem aktuellen Stand. 🎉</div>`;
+  const rein = n.filter(b => b[2] > 0 && b[8] !== 'neutral').reduce((s, b) => s + b[2], 0),
+    raus = -n.filter(b => b[2] < 0 && b[8] !== 'neutral').reduce((s, b) => s + b[2], 0),
+    pruef = n.filter(b => /unklar|nicht kategorisiert/i.test(b[7])).length;
+  h += `<div class="neu-chips"><span class="chip">${n.length} Buchung${n.length > 1 ? 'en' : ''}</span>` +
+    (rein ? `<span class="chip rein">↓ ${eur(rein)} rein</span>` : '') + (raus ? `<span class="chip raus">↑ ${eur(raus)} raus</span>` : '') +
+    (pruef ? `<span class="chip pruef">${pruef} zuordnen</span>` : '') + `</div>`;
+  h += liste(n.slice(0, 5).map(buchRow));
+  return h + `<div class="knopf-reihe">${n.length > 5 ? `<button class="mehr-knopf" data-a="s_neu">Alle ${n.length} anzeigen</button>` : ''}` +
+    `<button class="mehr-knopf" data-a="gesehen">✓ Alles gesehen</button></div>`;
+}
+
+const MSTAT = {bezahlt: ['bezahlt', '#138A5E', '#E6F6EF', '✓'], mehr: ['mehr bezahlt', '#1F4E9E', '#E8EEF9', '↑'],
+  teilweise: ['teilweise', '#B26A00', '#FFF4E0', '◐'], teilweise_bald: ['teilweise', '#B26A00', '#FFF4E0', '◐'],
+  offen: ['offen', '#C93439', '#FDECEC', '✗'], bald: ['noch nicht fällig', '#6B7A90', '#F1F4F8', '⏳'], geplant: ['geplant', '#6B7A90', '#F1F4F8', '○']};
+const KSTAT = {vollstaendig: ['vollständig', '#138A5E', '#E6F6EF', '✓'], teilweise: ['teilweise', '#B26A00', '#FFF4E0', '◐'],
+  offen: ['fehlt', '#C93439', '#FDECEC', '✗'], bei_einzug: ['bei Einzug fällig', '#6B7A90', '#F1F4F8', '⏳'],
+  abrechnen: ['abrechnen', '#1F4E9E', '#E8EEF9', '⚖'], abgerechnet: ['abgerechnet', '#6B7A90', '#F1F4F8', '✓'], keine: ['keine', '#6B7A90', '#F1F4F8', '–']};
+const statChip = ([t, f, g, s]) => `<span class="stat-chip" style="color:${f};background:${g}">${s} ${t}</span>`;
+const kautionVon = vid => (D.vermietung.kautionen_neu || []).find(k => k.vertrag === vid);
+function kautionZeileHtml(vid, zahlungen) {
+  const k = kautionVon(vid); if (!k || k.status === 'keine') return '';
+  const stand = ['offen', 'teilweise', 'bei_einzug'].includes(k.status) ? `<b>${eur(k.eingegangen)}</b> von ${eur(k.vereinbart)} · fehlt ${eur(k.fehlt)}`
+    : k.status === 'abrechnen' ? `<b>${eur(k.gehalten)}</b> abzurechnen` : `<b>${eur(k.gehalten || k.eingegangen)}</b> hinterlegt`;
+  return `<div class="mz-kaution"><div class="mz-titel">Kaution</div>` +
+    (zahlungen || []).map(z => `<div class="mz-zahlung"><span class="mz-datum">${dKurz(z[0])}</span><span class="mz-weg kaution">Kaution · ${esc(z[2])}</span><span class="mz-betrag">${eur(z[1], true)}</span></div>`).join('') +
+    `<div class="mz-kstand"><span>${stand}</span>${statChip(KSTAT[k.status])}</div></div>`;
+}
+function mieterKarte(k) {
+  const st = MSTAT[k.status] || MSTAT.bald, anteil = k.soll ? Math.min(1, k.ist / k.soll) : 1;
+  const rueck = (D.vermietung.rueckstaende || []).find(r => r.vertrag === k.vertrag);
+  return `<button class="mz-karte" data-a="s_mieter|${esc(k.vertrag)}"><div class="mz-kopf"><div><div class="mz-einheit">${esc(k.einheit)}</div>` +
+    `<div class="mz-name">${esc(k.mieter)}</div></div>${statChip(st)}</div>` +
+    `<div class="mz-betraege"><b>${eur(k.ist)}</b> von ${eur(k.soll)}</div><div class="mz-balken"><div style="width:${Math.round(anteil * 100)}%;background:${st[1]}"></div></div>` +
+    (k.zahler.length > 1 ? k.zahler.map(z => `<div class="mz-zahler"><span>${esc(z.name)}</span><span class="${z.ist >= z.soll - 0.5 ? 'pos' : 'neg'}">${eur(z.ist)} / ${eur(z.soll)}</span></div>`).join('') : '') +
+    `<div class="mz-titel">Zahlungen</div>` +
+    (k.zahlungen.map(z => `<div class="mz-zahlung"><span class="mz-datum">${dKurz(z[0])}</span><span class="mz-weg${z[3] ? ' privat' : ''}">${z[4] ? '✎ ' : ''}${esc(z[2])}</span><span class="mz-betrag">${eur(z[1], true)}</span></div>`).join('')
+      || `<div class="mz-leer">Noch keine Zahlung eingegangen</div>`) +
+    k.hinweise.map(([a, t]) => `<div class="mz-hinweis ${a}">• ${esc(t)}</div>`).join('') +
+    (rueck ? `<div class="mz-saldo">Rückstand insgesamt: <b>${eur(rueck.offen, true)}</b></div>` : '') +
+    kautionZeileHtml(k.vertrag, k.kaution_zahlungen) + `</button>`;
+}
+function kautionenHtml() {
+  const ks = (D.vermietung.kautionen_neu || []).filter(k => k.status !== 'keine'); if (!ks.length) return '';
+  const geh = ks.reduce((s, k) => s + (k.gehalten || 0), 0), fehlt = ks.filter(k => ['offen', 'teilweise', 'bei_einzug'].includes(k.status)),
+    abr = ks.filter(k => k.status === 'abrechnen'), ohne = D.vermietung.kaution_ohne_mieter || 0;
+  let h = `<h3>Kautionen</h3><div class="raster drei">` +
+    kachel('s_kautionen', 'Hinterlegt', eur(geh), `bei ${ks.filter(k => k.gehalten > 0.5).length} Mietern`) +
+    kachel('s_kautionen', 'Ausstehend', eur(fehlt.reduce((s, k) => s + k.fehlt, 0)), fehlt.length ? fehlt.length + ' Mieter' : 'alle da',
+      fehlt.some(k => k.status !== 'bei_einzug') ? 'schlecht' : 'gut') +
+    kachel('s_kautionen', 'Abrechnen', eur(abr.reduce((s, k) => s + k.gehalten, 0)), abr.length ? abr.length + ' ausgezogen' : 'nichts offen', abr.length ? 'schlecht' : 'gut') + `</div>`;
+  const hw = (ohne ? [['warnung', `${ohne} Kautions-Buchung${ohne > 1 ? 'en' : ''} ohne Mieter – am PC unter Mieteingänge zuordnen.`]] : []).concat(D.vermietung.kaution_hinweise || []);
+  if (hw.length) h += `<div style="margin-top:10px">` + liste(hw.map(([s, t]) => zeile({punkt: s === 'fehler' ? 'var(--rot)' : s === 'warnung' ? 'var(--orange)' : 'var(--blau)', titel: '', unter: esc(t), fett: false}))) + `</div>`;
+  h += `<div style="margin-top:10px">` + liste(ks.filter(k => k.status !== 'abgerechnet').map(kautionZeile)) + `</div>`;
+  const alt = ks.filter(k => k.status === 'abgerechnet');
+  if (alt.length) h += `<button class="mehr-knopf" data-a="s_kautionen">Alle Kautionen (inkl. ${alt.length} abgerechnet)</button>`;
+  return h;
+}
+function kautionZeile(k) {
+  const d = [];
+  if (k.eingaenge.length) d.push('eingegangen ' + k.eingaenge.map(e => dKurz(e[0]) + ' ' + eur(e[1])).join(', '));
+  if (k.wo.length) d.push('auf ' + k.wo.join(', '));
+  if (k.rueckzahlungen.length) d.push('zurück ' + k.rueckzahlungen.map(e => dKurz(e[0]) + ' ' + eur(e[1])).join(', '));
+  if (k.status === 'abrechnen' && k.frist) d.push('abrechnen bis ca. ' + dDe(k.frist));
+  if (k.status === 'bei_einzug' && k.von) d.push('Einzug ' + dDe(k.von));
+  return zeile({akt: `s_mieter|${k.vertrag}`, titel: esc(k.einheit + ' · ' + k.mieter),
+    unter: `${eur(k.eingegangen)} von ${eur(k.vereinbart)}${d.length ? '<br>' + esc(d.join(' · ')) : ''}`, rechts: statChip(KSTAT[k.status]), fett: false});
+}
+function sheetKautionen() {
+  const ks = (D.vermietung.kautionen_neu || []).filter(k => k.status !== 'keine');
+  sheet('Kautionen', `<div class="gross">${eur(ks.reduce((s, k) => s + (k.gehalten || 0), 0))}</div><div class="unterz">hinterlegt – Geld der Mieter, nicht verplanen</div>` +
+    liste(ks.map(kautionZeile)) +
+    erkl('<b>Höhe:</b> bei Wohnraum höchstens 3 Nettokaltmieten. <b>Raten:</b> der Mieter darf in 3 Monatsraten zahlen.<br>' +
+      '<b>Anlage:</b> getrennt vom eigenen Vermögen (Mietkautionskonto). <b>Abrechnung:</b> nach dem Auszug meist innerhalb von 3–6 Monaten.<br>' +
+      'Kautionen sind keine Einnahme – nur was du einbehältst (z. B. Schaden), zählt als Einnahme. Kein Rechtsrat.'));
+}
+
 // ====================================================================== Bildschirme
 function cockpit() {
   const c = D.cockpit, v = c.vermoegen, f = c.frei, m = c.mieten, ck = c.check, h = new Date().getHours();
@@ -269,6 +385,8 @@ function cockpit() {
   const anteil = m.soll ? m.ist / m.soll : 1;
   const verl = D.privat.monate.slice(-12);
   return kopf('Überblick', gruss, `${tage[d.getDay()]}, ${d.getDate()}. ${MONL[d.getMonth()]} ${d.getFullYear()}`) +
+    kontenHtml('privat', 'Deine Kontostände') + kontenHtml('vermietung', 'Kontostand Wohnungskonto') +
+    (D.buchungen.length && D.buchungen[0].length > 12 ? neuHtml() : '') + `<h3>Auf einen Blick</h3>` +
     `<div class="raster">` +
     kachel('s_verm', 'Nettovermögen', eur(v.netto), v.konten_fehlen ? 'ohne Kontostände' : 'Immobilie + Konten − Kredite') +
     kachel('s_frei', 'Monatlich frei', eur(f.wert), `privat ${eur(f.privat)} · Vermietung ${eur(f.vermietung)}`, f.wert > 0 ? 'gut' : 'schlecht') +
@@ -294,6 +412,35 @@ function vermietung() {
   return kopf('Vermietung', {mieten: 'Mieten', zimmer: 'Zimmer & Mieter', geld: 'Cashflow & Kredit', steuer: 'Steuer'}[S.vtab]) + seg + inhalt;
 }
 function vMieten() {
+  const ME = D.vermietung.mieteingang;
+  if (ME && Object.keys(ME.monate).length) return vMietenNeu(ME);
+  return vMietenAlt();
+}
+function vMietenNeu(ME) {                          // wie am PC: Monat wählen, je Mieter eine Karte, darunter Kautionen
+  const ms = Object.keys(ME.monate).sort();
+  if (!S.mm || !ms.includes(S.mm)) S.mm = ms.includes(D.monat) ? D.monat : ms[ms.length - 1];
+  const karten = ME.monate[S.mm] || [], fertig = karten.filter(k => ['bezahlt', 'mehr'].includes(k.status)).length;
+  const soll = karten.reduce((s, k) => s + k.soll, 0), ist = karten.reduce((s, k) => s + k.ist, 0);
+  const offenK = karten.filter(k => ['offen', 'teilweise'].includes(k.status)), offen = offenK.reduce((s, k) => s + Math.max(0, k.soll - k.ist), 0);
+  const rueck = (D.vermietung.rueckstaende || []).reduce((s, r) => s + r.offen, 0);
+  let h = `<div class="monat-chips">${ms.map(m => `<button class="${m === S.mm ? 'an' : ''}" data-a="mm|${m}">${mKurz(m)}</button>`).join('')}</div>` +
+    `<div class="klein" style="margin-top:0">Miete ist fällig bis zum ${ME.faellig_tag}. des Monats · Karte antippen = Mieterkonto</div>` +
+    `<div class="raster">` +
+    kachel('s_mieten', `Bezahlt ${mKurz(S.mm)}`, `${fertig} von ${karten.length}`,
+      `<span class="mini-balken"><i style="width:${karten.length ? Math.round(fertig / karten.length * 100) : 0}%"></i></span>`, karten.length && fertig === karten.length ? 'gut' : '') +
+    kachel('s_mieten', 'Eingegangen', eur(ist), `von ${eur(soll)} Soll`, ist >= soll - 0.5 ? 'gut' : '') +
+    kachel('s_mieten', 'Noch offen (Monat)', eur(offen), offen < 0.5 ? 'alles da' : offenK.length + ' Mieter', offen < 0.5 ? 'gut' : 'schlecht') +
+    kachel('s_mieten', 'Rückstand gesamt', eur(rueck), rueck ? 'alle Monate zusammen' : 'niemand im Rückstand', rueck > 0.5 ? 'schlecht' : 'gut') + `</div>`;
+  h += `<h3>Wer hat gezahlt?</h3>` + (karten.length ? `<div class="mz-liste">${karten.map(mieterKarte).join('')}</div>` : `<div class="karte leer">Für ${mLang(S.mm)} ist keine Miete fällig.</div>`);
+  const wege = {};
+  karten.forEach(k => k.zahlungen.forEach(z => { const w = wege[z[2]] || (wege[z[2]] = {b: 0, n: 0, p: !!z[3]}); w.b += z[1]; w.n++; }));
+  const wl = Object.entries(wege).sort((a, b) => b[1].b - a[1].b), wsum = wl.reduce((s, [, w]) => s + w.b, 0);
+  if (wl.length) h += `<h3>Wo die Miete ankommt</h3><div class="karte">` + hbalken(wl.map(([n, w]) => ({l: n, v: w.b, text: eur(w.b) + ' · ' + w.n + '×',
+    c: w.p ? 'var(--orange)' : /bar|anderes|Hand/.test(n) ? 'var(--grau)' : 'var(--gruen)'}))) +
+    (wl.some(([, w]) => w.p) ? `<div class="klein">Orange = landet auf deinem Privatkonto. Für Steuer und Übersicht ist es einfacher, wenn alle aufs Wohnungskonto zahlen.</div>` : '') + `</div>`;
+  return h + kautionenHtml();
+}
+function vMietenAlt() {
   const V = D.vermietung, c = D.cockpit.mieten, anteil = c.soll ? c.ist / c.soll : 1;
   let h = `<div class="karte" style="display:flex;gap:16px;align-items:center">${ring(anteil, anteil >= .999 ? 'var(--gruen)' : 'var(--blau)', Math.round(anteil * 100) + ' %', 'eingegangen')}` +
     `<div><div class="gross">${eur(c.ist)}</div><div class="unterz">von ${eur(c.soll)} Soll · ${mLang(D.monat)}</div>` +
@@ -326,6 +473,7 @@ function vZimmer() {
   h += `<h3>Alle Verträge</h3>` + liste(V.vertraege.map(v => zeile({
     punkt: v.status === 'aktiv' ? 'var(--gruen)' : v.status === 'geplant' ? 'var(--orange)' : 'var(--grau)', akt: `s_mieter|${v.id}`,
     titel: esc(v.einheit + ' · ' + v.mieter), unter: `${v.status} · ${dKurz(v.von)}${v.bis ? ' – ' + dDe(v.bis) : ' – unbefristet'}`, rechts: eur(v.warm)})));
+  if (V.kautionen_neu) return h + kautionenHtml();
   h += `<h3>Kautionen <small>${eur(V.kautionen_summe)} gehalten</small></h3>` + liste(V.kautionen.filter(k => k.erhalten > 0).map(k => zeile({
     titel: esc(k.einheit + ' · ' + k.mieter), unter: esc(k.pruefung), rechts: eur(k.erhalten)})));
   return h;
@@ -395,21 +543,22 @@ function privat() {
   const rat = P().raten.map((r, j) => ({...r, j})).filter(r => r.aktiv);
   if (rat.length) h += `<h3>Raten & Kredite <small>${eur(P().raten_summe)} / Monat</small></h3>` +
     liste(rat.map(r => zeile({titel: esc(r.name), akt: `s_rate|${r.j}`, unter: `${esc(r.art)} · zuletzt ${dDe(r.letzte)}`, rechts: eur(r.monat, true)})));
-  // privat zuerst und nur privat in der Summe; Wohnungskonto gekennzeichnet; leere Unterkonten (0 €) weglassen
+  if (D.konten_karten && D.konten_karten.length) return h + kontenHtml('privat', 'Kontostände') + sparzieleHtml() + budgetHtml(m);
+  // (ältere Daten ohne Kontokacheln) privat zuerst und nur privat in der Summe; Wohnungskonto gekennzeichnet
   const konten = P().konten.filter(k => k.stand != null && (k.stand || /…/.test(k.konto)))   // Unterkonten haben kein „…1234“
     .sort((a, b) => (a.bereich === 'vermietung') - (b.bereich === 'vermietung') || (b.stand || 0) - (a.stand || 0));
   const kontoSumme = konten.filter(k => k.bereich !== 'vermietung').reduce((s, k) => s + (k.stand || 0), 0);
   if (konten.some(k => k.stand)) h += `<h3>Konten <small>${eur(kontoSumme)} privat</small></h3>` +
     liste(konten.map(k => zeile({titel: esc(k.konto), unter: k.bereich === 'vermietung' ? 'Wohnungskonto · zählt nicht privat' : '',
       rechts: eur(k.stand, true)})));
-  h += sparzieleHtml();
+  return h + sparzieleHtml() + budgetHtml(m);
+}
+function budgetHtml(m) {
   const bud = Object.entries(P().budgets);
-  if (bud.length) {
-    const ist = new Map(nachKategorie(m, 'a').map(k => [k.k, k.v]));
-    h += `<h3>Budgets <small>${mLang(m)}</small></h3><div class="karte">` + hbalken(bud.map(([k, b]) => ({l: k, v: ist.get(k) || 0, avg: b, text: `${eur(ist.get(k) || 0)} von ${eur(b)}`,
-      c: (ist.get(k) || 0) > b ? 'var(--rot)' : 'var(--blau)', akt: `s_kat|${m}|a|${k}`}))) + `</div>`;
-  }
-  return h;
+  if (!bud.length) return '';
+  const ist = new Map(nachKategorie(m, 'a').map(k => [k.k, k.v]));
+  return `<h3>Budgets <small>${mLang(m)}</small></h3><div class="karte">` + hbalken(bud.map(([k, b]) => ({l: k, v: ist.get(k) || 0, avg: b, text: `${eur(ist.get(k) || 0)} von ${eur(b)}`,
+    c: (ist.get(k) || 0) > b ? 'var(--rot)' : 'var(--blau)', akt: `s_kat|${m}|a|${k}`}))) + `</div>`;
 }
 
 function zahlAusText(t) {
@@ -455,12 +604,12 @@ function mehr() {
     (t.length > naechste.length ? `<button class="mehr-knopf" data-a="s_termine">Alle ${t.length} Termine anzeigen</button>` : '') +
     `<h3>Daten auf diesem Handy</h3><div class="karte">${kv('Stand', standText(D.stand))}<div id="sync_info">${syncInfoHtml()}</div>` +
     `${kv('Buchungen', nf0.format(D.buchungen.length))}${kv('Passwort beim Öffnen', gesp ? 'ja' : 'nein')}</div>` +
-    (D.sync ? `<button class="knopf" data-a="sync_jetzt">Jetzt aktualisieren</button>` : '') +
-    `<label class="knopf${D.sync ? ' hell' : ''}">${D.sync ? 'Datei von Hand laden' : 'Neue Daten laden'}<input type="file" id="datei2" hidden></label>` +
+    (syncCfg() ? `<button class="knopf" data-a="sync_jetzt">Jetzt aktualisieren</button>` : '') +
+    `<label class="knopf${syncCfg() ? ' hell' : ''}">${syncCfg() ? 'Datei von Hand laden' : 'Neue Daten laden'}<input type="file" id="datei2" hidden></label>` +
     `<button class="knopf hell" data-a="${gesp ? 'schutz_aus' : 'schutz_an'}">${gesp ? 'Passwortabfrage ausschalten' : 'Passwort bei jedem Öffnen verlangen'}</button>` +
     `<button class="knopf hell" data-a="app_update">App aktualisieren <small id="app_version" style="opacity:.6"></small></button>` +
     `<button class="knopf rot" data-a="loeschen">Daten von diesem Handy löschen</button>` +
-    `<div class="klein">${D.sync ? 'Neue Stände kommen automatisch, solange das Dashboard am PC läuft – verschlüsselt über dein privates GitHub-Repository, entschlüsselt nur hier. Zum Aktualisieren die Seite oben herunterziehen oder den Stand-Knopf oben rechts antippen.' : 'Änderungen machst du am PC – danach eine neue Datei erstellen und hier laden. Tipp: Am PC unter Einstellungen → Handy die automatische Übertragung einrichten.'}<br><br>` +
+    `<div class="klein">${syncCfg() ? 'Neue Stände kommen automatisch, solange das Dashboard am PC läuft – verschlüsselt über dein privates GitHub-Repository, entschlüsselt nur hier. Zum Aktualisieren die Seite oben herunterziehen oder den Stand-Knopf oben rechts antippen.' : 'Änderungen machst du am PC – danach eine neue Datei erstellen und hier laden. Tipp: Am PC unter Einstellungen → Handy die automatische Übertragung einrichten.'}<br><br>` +
     `Tipp: In Safari auf „Teilen“ → „Zum Home-Bildschirm“, dann startet die App wie eine normale App – auch ohne Internet.</div>`;
 }
 
@@ -531,7 +680,10 @@ function sheetMieter(id) {
     `<h3>Vertrag</h3><div class="karte">${kv('Warmmiete', eur(v.warm, true))}${v.kalt ? kv('davon kalt', eur(v.kalt, true)) : ''}` +
     `${kv('Mietbeginn', dDe(v.von))}${kv('Mietende', v.bis ? dDe(v.bis) : 'unbefristet')}` +
     `${kv('Zahler', v.zahler.map(z => esc(z.name) + ' ' + eur(z.betrag)).join('<br>') || '–')}` +
-    `${kv('Kaution', eur(v.kaution_erhalten) + ' erhalten' + (v.kaution && v.kaution !== v.kaution_erhalten ? ' (vereinbart ' + eur(v.kaution) + ')' : ''))}` +
+    `${(() => { const k = kautionVon(v.id); return k ? kv('Kaution', `${eur(k.eingegangen)} von ${eur(k.vereinbart)} ${statChip(KSTAT[k.status])}` +
+      (k.gehalten && k.status === 'abrechnen' ? `<br>${eur(k.gehalten)} abzurechnen${k.frist ? ' bis ca. ' + dDe(k.frist) : ''}` : '') +
+      (k.wo.length ? `<br><small>auf ${esc(k.wo.join(', '))}</small>` : ''))
+      : kv('Kaution', eur(v.kaution_erhalten) + ' erhalten' + (v.kaution && v.kaution !== v.kaution_erhalten ? ' (vereinbart ' + eur(v.kaution) + ')' : '')); })()}` +
     `${v.kanal ? kv('Kanal', esc(v.kanal)) : ''}${v.notiz ? kv('Notiz', esc(v.notiz)) : ''}</div>` + mieterAktionen(v));
 }
 function sheetCf() {
@@ -592,14 +744,19 @@ const AKT = {
   },
   p_ein: () => sheetPriv('e', S.pm), p_aus: () => sheetPriv('a', S.pm), p_saldo: () => sheetSaldo(S.pm), p_quote: () => sheetQuote(S.pm),
   s_pmonat: m => { S.pm = m; render(); sheetSaldo(m); },
+  s_konto: k => sheetKonto(k), s_kautionen: () => sheetKautionen(),
+  s_neu: () => { const n = neueBuchungen(); sheet('Neu seit deinem letzten Besuch', `<div class="unterz">${n.length} Buchungen</div>` + liste(n.map(buchRow))); },
+  gesehen: async () => { S.gesehen = D.stand; try { await DB.set('gesehen', S.gesehen); } catch (e) { /* ok */ } toast('Alles gesehen'); render(); },
+  mm: m => { S.mm = m; render(); },
   s_kat: (m, art, k) => sheetKat(m, art, k),
   schutz_an: async () => { S.gesp = {modus: 'gesperrt', datei: S.datei}; await DB.set('daten', S.gesp); await DB.del('schluessel'); toast('Ab jetzt mit Passwort'); render(); },
   schutz_aus: () => zeigePasswort(S.datei, '', 'offen'),
   loeschen: async () => {
     const offen = (typeof ERF !== 'undefined' ? ERF : []).filter(e => !e.gesendet).length;
     if (!confirm((offen ? `ACHTUNG: ${offen} erfasste Einträge sind noch nicht an den PC gesendet und gehen verloren.\n\n` : '') + 'Alle Daten von diesem Handy löschen? Du kannst sie jederzeit mit der Datei neu laden.')) return;
-    await DB.del('daten'); await DB.del('schluessel'); await DB.del('erfassungen');
-    D = null; S.gesp = null; S.datei = null; S.key = null; if (typeof ERF !== 'undefined') ERF = []; zeigeWillkommen(); },
+    await DB.del('daten'); await DB.del('schluessel'); await DB.del('erfassungen'); await DB.del('sync_cfg'); await DB.del('gesehen');
+    try { localStorage.removeItem('fin_sync_cfg'); } catch (e) { /* ok */ }
+    D = null; S.gesp = null; S.datei = null; S.key = null; S.syncCfg = null; S.gesehen = null; if (typeof ERF !== 'undefined') ERF = []; zeigeWillkommen(); },
 };
 // App-Version anzeigen und auf Wunsch frisch laden (Daten bleiben erhalten)
 async function versionZeigen() {
@@ -649,10 +806,16 @@ function render() {
 function zeigeApp() { $('#tabs').hidden = false; $('#fab').hidden = false; render(); }
 function zeigeWillkommen(hinweis = '') {
   $('#tabs').hidden = true; $('#fab').hidden = true;
+  const s = syncCfg();
   $('#app').innerHTML = `<div class="willkommen"><img class="logo" src="icons/icon-192.png" alt=""><h1>Finanzen</h1>` +
-    `<p>Deine Vermietung und privaten Finanzen – offline und nur auf diesem Handy.<br>Lade die Datei, die du am PC unter <b>Einstellungen → Handy</b> erstellt hast.</p>` +
-    `<label class="knopf">Datei auswählen<input type="file" id="datei" hidden></label><div class="hinweis-fehler">${esc(hinweis)}</div>` +
-    `<p class="klein">Die Datei ist verschlüsselt und wird nur hier auf dem Gerät geöffnet. Ist am PC die automatische Übertragung eingerichtet, kommen neue Stände danach von selbst.</p></div>`;
+    (s ? `<p>Deine Vermietung und privaten Finanzen – die Daten kommen automatisch vom PC.</p>` +
+         `<button class="knopf" data-a="sync_jetzt">Vom PC holen</button>` +
+         `<label class="knopf hell">Stattdessen Datei auswählen<input type="file" id="datei" hidden></label>`
+       : `<p>Deine Vermietung und privaten Finanzen – offline und nur auf diesem Handy.<br>Am PC unter <b>Einstellungen → Handy</b> ` +
+         `den <b>QR-Code</b> mit der Handy-Kamera scannen – dann kommt alles automatisch. Oder die Datei von dort laden:</p>` +
+         `<label class="knopf">Datei auswählen<input type="file" id="datei" hidden></label>`) +
+    `<div class="hinweis-fehler">${esc(hinweis)}</div>` +
+    `<p class="klein">Verschlüsselt – geöffnet wird nur hier auf dem Gerät, mit deinem Passwort.</p></div>`;
 }
 async function dateiGewaehlt(file) {
   let datei;
@@ -672,6 +835,7 @@ async function dateiGewaehlt(file) {
 }
 async function datenUebernehmen(datei, daten, immer, still = false) {
   S.datei = datei; D = daten;
+  if (daten.sync) await syncCfgMerken(daten.sync);
   S.gesp = immer ? {modus: 'gesperrt', datei} : {modus: 'offen', daten, datei};
   await DB.set('daten', S.gesp);
   if (immer) { try { await DB.del('schluessel'); } catch (e) { /* ok */ } }
@@ -682,23 +846,44 @@ async function datenUebernehmen(datei, daten, immer, still = false) {
 // ====================================================================== Automatisch vom PC (privates GitHub-Repository)
 // Der PC legt die verschlüsselte Datei ab, solange das Dashboard läuft. Hier wird nur gelesen (Nur-Lese-Token aus der Datei).
 const SYNC = {laeuft: false, geprueft: null, fehler: null, wartend: null};
+// Wo die Daten abgeholt werden – getrennt von den Daten gemerkt. So geht es weiter, auch wenn iOS den Speicher der
+// App leert, und einmal den Einrichtungs-Link (QR-Code am PC) öffnen reicht, um ein Handy ohne Datei einzurichten.
+function syncCfg() { return (D && D.sync && D.sync.token ? D.sync : null) || S.syncCfg || null; }
+async function syncCfgMerken(s) {
+  if (!s || !s.token || !s.repo) return;
+  S.syncCfg = s;
+  try { await DB.set('sync_cfg', s); } catch (e) { /* ok */ }
+  try { localStorage.setItem('fin_sync_cfg', JSON.stringify(s)); } catch (e) { /* ok */ }
+}
+async function syncCfgLaden() {
+  try { S.syncCfg = (await DB.get('sync_cfg')) || JSON.parse(localStorage.getItem('fin_sync_cfg') || 'null'); } catch (e) { S.syncCfg = null; }
+}
+function syncAusLink() {                                   // …/finanzen-app/#sync=<base64url> (Teil nach # geht nie an einen Server)
+  const m = location.hash.match(/sync=([A-Za-z0-9_\-]+)/); if (!m) return null;
+  try {
+    const s = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+    history.replaceState(null, '', location.pathname + location.search);
+    return s && s.repo && s.token ? {repo: s.repo, pfad: s.pfad || 'finanzen.finhandy', token: s.token} : null;
+  } catch (e) { return null; }
+}
 function syncAnzeige() {
   document.querySelectorAll('.stand-chip').forEach(el => { el.outerHTML = standChip(); });
   const g = document.getElementById('sync_info'); if (g) g.innerHTML = syncInfoHtml();
 }
 function syncInfoHtml() {
-  if (!D || !D.sync) return kv('Übertragung', 'per Datei');
+  if (!syncCfg()) return kv('Übertragung', 'per Datei');
   return kv('Übertragung', 'automatisch vom PC') + kv('Zuletzt geprüft', SYNC.geprueft ? standText(SYNC.geprueft) : '–') +
     (SYNC.fehler ? kv('Problem', `<span class="neg">${esc(SYNC.fehler)}</span>`) : '');
 }
 async function syncHolen(vonHand = false) {
-  const s = D && D.sync;
+  const s = syncCfg();
   if (!s || !s.token) { if (vonHand) toast('Automatische Übertragung ist am PC noch nicht eingerichtet'); return false; }
   if (SYNC.laeuft) return false;
-  if (!navigator.onLine) { if (vonHand) toast('Kein Internet – es bleibt beim Stand ' + standText(D.stand)); return false; }
+  if (!D && S.gesp && S.gesp.modus === 'gesperrt') return false;      // gesperrt: erst entsperren, dann holen
+  if (!navigator.onLine) { if (vonHand) toast(D ? 'Kein Internet – es bleibt beim Stand ' + standText(D.stand) : 'Kein Internet'); return false; }
   SYNC.laeuft = true; syncAnzeige();
   try {
-    const etag = vonHand ? null : await DB.get('sync_etag');
+    const etag = vonHand || !D ? null : await DB.get('sync_etag');
     const r = await fetch(`https://api.github.com/repos/${s.repo}/contents/${encodeURIComponent(s.pfad)}`, {
       cache: 'no-store', headers: Object.assign({Authorization: 'Bearer ' + s.token, Accept: 'application/vnd.github.raw+json'},
         etag ? {'If-None-Match': etag} : {})});
@@ -710,24 +895,28 @@ async function syncHolen(vonHand = false) {
     const datei = await r.json();
     if (!datei.fin || !datei.data) throw new Error('Unerwartete Datei');
     const neuEtag = r.headers.get('ETag');
-    if (S.datei && S.datei.stand && datei.stand && datei.stand <= S.datei.stand) {
+    if (D && S.datei && S.datei.stand && datei.stand && datei.stand <= S.datei.stand) {
       if (neuEtag) await DB.set('sync_etag', neuEtag);
       if (vonHand) toast('Schon aktuell – Stand ' + standText(D.stand));
       return false;
     }
     if (S.key && S.keySalt === datei.salt) {
-      const daten = await entschluesselnMit(datei, S.key);
-      await datenUebernehmen(datei, daten, S.gesp && S.gesp.modus === 'gesperrt', true);
-      if (neuEtag) await DB.set('sync_etag', neuEtag);
-      toast('Neuer Stand vom PC: ' + standText(datei.stand));
-      return true;
+      try {
+        const daten = await entschluesselnMit(datei, S.key);
+        await datenUebernehmen(datei, daten, S.gesp && S.gesp.modus === 'gesperrt', !!D);
+        if (neuEtag) await DB.set('sync_etag', neuEtag);
+        toast('Neuer Stand vom PC: ' + standText(datei.stand));
+        return true;
+      } catch (e) { /* gemerkter Schlüssel passt nicht mehr -> Passwort fragen */ }
     }
+    if (!D) { zeigePasswort(datei, '', 'neu'); return false; }    // noch keine Daten hier: einmal Passwort eingeben
     SYNC.wartend = datei;                         // Passwort am PC geändert -> einmal neu eingeben
     render();
     return false;
   } catch (e) {
     SYNC.fehler = e.message === 'Failed to fetch' ? 'Keine Verbindung' : e.message;
     if (vonHand) toast(SYNC.fehler);
+    if (!D && !S.gesp) zeigeWillkommen(SYNC.fehler);
     return false;
   } finally { SYNC.laeuft = false; syncAnzeige(); }
 }
@@ -740,7 +929,7 @@ function syncStarten() {
   // Herunterziehen zum Aktualisieren (ganz oben auf der Seite)
   let y0 = null, ptr = null;
   window.addEventListener('touchstart', e => {
-    y0 = window.scrollY <= 0 && $('#sheet').hidden && D && D.sync ? e.touches[0].clientY : null;
+    y0 = window.scrollY <= 0 && $('#sheet').hidden && D && syncCfg() ? e.touches[0].clientY : null;
   }, {passive: true});
   window.addEventListener('touchmove', e => {
     if (y0 == null) return;
@@ -757,7 +946,7 @@ function syncStarten() {
   });
 }
 AKT.sync_jetzt = () => {
-  if (D && D.sync) return syncHolen(true);
+  if (syncCfg()) return syncHolen(true);
   const f = Object.assign(document.createElement('input'), {type: 'file'});   // noch ohne Übertragung: Datei wählen
   f.onchange = () => { if (f.files[0]) dateiGewaehlt(f.files[0]); };
   f.click();
@@ -782,6 +971,7 @@ function zeigePasswort(datei, fehler = '', modus = 'neu') {
       const immer = modus === 'entsperren' ? true : modus === 'offen' ? false : !!($('#immer') && $('#immer').checked);
       if (immer) { S.key = key; S.keySalt = datei.salt; S.keyIter = datei.iter; } else await schluesselMerken(datei, key);
       S.datei = datei; D = daten;
+      if (daten.sync) await syncCfgMerken(daten.sync);
       S.gesp = immer ? {modus: 'gesperrt', datei} : {modus: 'offen', daten, datei};
       await DB.set('daten', S.gesp);
       if (modus === 'neu') { S.pm = null; S.tab = 'cockpit'; }
@@ -796,8 +986,14 @@ async function start() {
       navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
     navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});
   }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ok */ }   // iOS soll nicht aufräumen
+  await syncCfgLaden();
+  try { S.gesehen = (await DB.get('gesehen')) || null; } catch (e) { S.gesehen = null; }
+  const ausLink = syncAusLink();
+  if (ausLink) { await syncCfgMerken(ausLink); toast('Automatische Übertragung eingerichtet'); }
   const gesp = await DB.get('daten'); S.gesp = gesp || null;
   if (gesp) S.datei = gesp.datei || null;
+  if (gesp && gesp.daten && gesp.daten.sync) await syncCfgMerken(gesp.daten.sync);
   await schluesselLaden();
   if (typeof erfassungenLaden === 'function') await erfassungenLaden();
   if (gesp && gesp.modus === 'offen' && gesp.daten) { D = gesp.daten; zeigeApp(); }
