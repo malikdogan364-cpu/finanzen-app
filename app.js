@@ -16,6 +16,13 @@ function eur(x, cent = false) {
   return mi((cent ? nf2 : nf0).format(v)) + ' €';
 }
 const vz = x => (x > 0 ? '+' : '') + eur(x);
+// Privatmodus (Auge oben): Kontostände, Vermögen, Restschulden und Erspartes unscharf – Umsätze bleiben lesbar
+const sens = x => `<span class="sens">${x}</span>`;
+const augeKnopf = () => `<button class="auge${S.geheim ? ' an' : ''}" data-a="geheim" aria-label="${S.geheim ? 'Beträge zeigen' : 'Beträge verbergen'}">` +
+  (S.geheim
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17.4 17.4 0 0 0 2 12s4 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>') + '</button>';
+function geheimAnwenden() { document.body.classList.toggle('geheim', !!S.geheim); }
 const pct = (x, st = 0) => x == null ? '–' : mi((x * 100).toFixed(st).replace('.', ',')) + ' %';
 const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 const MONL = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -44,7 +51,7 @@ const kachel = (akt, titel, wert, info, art = '') =>
   `<button class="kachel" data-a="${esc(akt)}"><span class="mehr">›</span><div class="t">${titel}</div>` +
   `<div class="w">${wert}</div><div class="i ${art}">${info || ''}</div></button>`;
 const kopf = (eyebrow, titel, unter = '') =>
-  `<div class="kopf"><div class="kopf-zeile"><div class="eyebrow">${eyebrow}</div>${standChip()}</div><h1>${titel}</h1>` +
+  `<div class="kopf"><div class="kopf-zeile"><div class="eyebrow">${eyebrow}</div><div class="kopf-knoepfe">${augeKnopf()}${standChip()}</div></div><h1>${titel}</h1>` +
   `${unter ? `<div class="unter">${unter}</div>` : ''}</div>` + altHinweis();
 // Wie aktuell sind die Daten? Kleiner Chip oben rechts – antippen = jetzt aktualisieren
 function standText(iso) {
@@ -267,19 +274,19 @@ function kontenHtml(bereich, titel) {
   const ks = kontenKarten(bereich); if (!ks.length) return '';
   const guthaben = ks.filter(k => !k.karte && k.betrag != null).reduce((s, k) => s + k.betrag, 0);
   const offen = ks.filter(k => k.karte && k.karte_info && k.karte_info.offen != null).reduce((s, k) => s + k.karte_info.offen, 0);
-  return `<h3>${titel} <small>${eur(guthaben, true)} zusammen${offen ? ' · Karte offen ' + eur(offen) + ' · bleibt ' + eur(guthaben - offen) : ''}</small></h3>` +
+  return `<h3>${titel} <small>${sens(eur(guthaben, true))} zusammen${offen ? ' · Karte offen ' + sens(eur(offen)) + ' · bleibt ' + sens(eur(guthaben - offen)) : ''}</small></h3>` +
     `<div class="konten-reihe">` + ks.map(k => `<button class="konto-karte" data-a="s_konto|${esc(k.kennung)}" style="--kf:${esc(k.farbe)}">` +
       `<div class="kk-kopf">${k.logo ? `<img src="logos/${esc(k.logo)}.png" alt="${esc(k.titel)}">` : `<i>${esc((k.titel || '?')[0])}</i>`}` +
       `<span class="kk-art${k.karte ? ' karte' : k.bereich === 'vermietung' ? ' wohnung' : ''}">${esc(k.art)}</span></div>` +
       `<div class="kk-name">${esc(k.name)}</div><div class="kk-label">${esc(k.label)}</div>` +
-      `<div class="kk-wert${k.karte ? ' offen' : k.betrag < 0 ? ' neg' : ''}">${k.betrag == null ? '–' : eur(k.betrag, true)}</div>` +
+      `<div class="kk-wert${k.karte ? ' offen' : k.betrag < 0 ? ' neg' : ''}">${k.betrag == null ? '–' : sens(eur(k.betrag, true))}</div>` +
       `<div class="kk-unter">${esc(k.unter)}</div></button>`).join('') + `</div>`;
 }
 function sheetKonto(kennung) {
   const k = (D.konten_karten || []).find(x => x.kennung === kennung); if (!k) return;
   const bu = D.buchungen.filter(b => b[5] === kennung).slice(0, 12);
   let h = (k.logo ? `<img class="kk-logo-gross" src="logos/${esc(k.logo)}.png" alt="">` : '') +
-    `<div class="gross${k.karte ? '' : ' ' + ton(k.betrag || 0)}">${k.betrag == null ? '–' : eur(k.betrag, true)}</div>` +
+    `<div class="gross${k.karte ? '' : ' ' + ton(k.betrag || 0)}">${k.betrag == null ? '–' : sens(eur(k.betrag, true))}</div>` +
     `<div class="unterz">${esc(k.label)} · ${esc(k.name)} · ${esc(k.unter)}</div>`;
   const i = k.karte_info;
   if (i) {
@@ -388,7 +395,7 @@ function cockpit() {
     kontenHtml('privat', 'Deine Kontostände') + kontenHtml('vermietung', 'Kontostand Wohnungskonto') +
     (D.buchungen.length && D.buchungen[0].length > 12 ? neuHtml() : '') + `<h3>Auf einen Blick</h3>` +
     `<div class="raster">` +
-    kachel('s_verm', 'Nettovermögen', eur(v.netto), v.konten_fehlen ? 'ohne Kontostände' : 'Immobilie + Konten − Kredite') +
+    kachel('s_verm', 'Nettovermögen', sens(eur(v.netto)), v.konten_fehlen ? 'ohne Kontostände' : 'Immobilie + Konten − Kredite') +
     kachel('s_frei', 'Monatlich frei', eur(f.wert), `privat ${eur(f.privat)} · Vermietung ${eur(f.vermietung)}`, f.wert > 0 ? 'gut' : 'schlecht') +
     kachel('s_mieten', `Mieten ${D.monat.slice(5)}/${D.monat.slice(0, 4)}`, eur(m.ist), `von ${eur(m.soll)} Soll · ${m.offen ? m.offen + ' offen' : 'alles da'}`, m.offen ? 'schlecht' : 'gut') +
     kachel('s_check', 'Monats-Check', `${ck.erledigt} / ${ck.gesamt}`, ck.erledigt === ck.gesamt ? 'erledigt' : `${ck.gesamt - ck.erledigt} Punkte offen`, ck.erledigt === ck.gesamt ? 'gut' : '') +
@@ -490,10 +497,10 @@ function vGeld() {
       `<div class="klein"><span style="color:var(--orange)">- - -</span> Ziel Teilzeit ${eur(V.ziel_cashflow.teilzeit)} &nbsp; <span style="color:var(--lila)">- - -</span> Ziel Ausstieg ${eur(V.ziel_cashflow.ausstieg)}</div></div>`;
   }
   h += `<h3>Kredite</h3>` + liste(V.kredite.map((k, j) => zeile({titel: esc(k.name), akt: `s_kredit|${j}`, unter: `${pct(k.zins, 2)} · Rate ${eur(k.rate, true)} · Zinsbindung bis ${dDe(k.zinsbindung_bis)}`,
-    rechts: `${eur(k.restschuld)}<br><span style="font-weight:400;font-size:.75rem;color:var(--text2)">Restschuld</span>`})));
+    rechts: `${sens(eur(k.restschuld))}<br><span style="font-weight:400;font-size:.75rem;color:var(--text2)">Restschuld</span>`})));
   (V.kennzahlen || []).forEach(k => {
     h += `<h3>Kennzahlen <small>${esc(k.objekt)}</small></h3><div class="karte">` +
-      kv('Marktwert (geschätzt)', eur(k.marktwert)) + kv('Restschuld', eur(k.restschuld)) + kv('Beleihungsauslauf', pct(k.ltv, 0)) +
+      kv('Marktwert (geschätzt)', sens(eur(k.marktwert))) + kv('Restschuld', sens(eur(k.restschuld))) + kv('Beleihungsauslauf', pct(k.ltv, 0)) +
       kv('Bruttomietrendite', pct(k.bruttorendite, 1)) + kv('Nettomietrendite', pct(k.nettorendite, 1)) +
       kv('Schuldendienstdeckung (DSCR)', k.dscr == null ? '–' : String(k.dscr.toFixed(2)).replace('.', ',')) +
       kv('Cashflow vor Steuer / Jahr', eur(k.cf_vor_steuer)) + kv('Cashflow nach Steuer / Jahr', eur(k.cf_nach_steuer)) + `</div>`;
@@ -550,7 +557,7 @@ function privat() {
   const kontoSumme = konten.filter(k => k.bereich !== 'vermietung').reduce((s, k) => s + (k.stand || 0), 0);
   if (konten.some(k => k.stand)) h += `<h3>Konten <small>${eur(kontoSumme)} privat</small></h3>` +
     liste(konten.map(k => zeile({titel: esc(k.konto), unter: k.bereich === 'vermietung' ? 'Wohnungskonto · zählt nicht privat' : '',
-      rechts: eur(k.stand, true)})));
+      rechts: sens(eur(k.stand, true))})));
   return h + sparzieleHtml() + budgetHtml(m);
 }
 function budgetHtml(m) {
@@ -603,7 +610,9 @@ function mehr() {
     `<h3>Termine & Fristen <small>nächste 6 Wochen</small></h3>` + liste((naechste.length ? naechste : t.slice(0, 3)).map(terminZeile)) +
     (t.length > naechste.length ? `<button class="mehr-knopf" data-a="s_termine">Alle ${t.length} Termine anzeigen</button>` : '') +
     `<h3>Daten auf diesem Handy</h3><div class="karte">${kv('Stand', standText(D.stand))}<div id="sync_info">${syncInfoHtml()}</div>` +
-    `${kv('Buchungen', nf0.format(D.buchungen.length))}${kv('Passwort beim Öffnen', gesp ? 'ja' : 'nein')}</div>` +
+    `${kv('Buchungen', nf0.format(D.buchungen.length))}${kv('Passwort beim Öffnen', gesp ? 'ja' : 'nein')}` +
+    `${kv('Privatmodus (Kontostände verborgen)', `<span id="geheim_status">${S.geheim ? 'an' : 'aus'}</span>`)}</div>` +
+    `<button class="knopf hell" data-a="geheim">Privatmodus ein/aus <small style="opacity:.6">– auch oben über das Auge</small></button>` +
     (syncCfg() ? `<button class="knopf" data-a="sync_jetzt">Jetzt aktualisieren</button>` : '') +
     `<label class="knopf${syncCfg() ? ' hell' : ''}">${syncCfg() ? 'Datei von Hand laden' : 'Neue Daten laden'}<input type="file" id="datei2" hidden></label>` +
     `<button class="knopf hell" data-a="${gesp ? 'schutz_aus' : 'schutz_an'}">${gesp ? 'Passwortabfrage ausschalten' : 'Passwort bei jedem Öffnen verlangen'}</button>` +
@@ -623,10 +632,10 @@ function sheetTermine() {
 // ====================================================================== Detail-Fenster
 function sheetVerm() {
   const v = D.cockpit.vermoegen;
-  sheet('Nettovermögen', `<div class="gross">${eur(v.netto)}</div><div class="unterz">Was dir gehört minus was du schuldest</div>` +
-    `<h3 style="margin-top:6px">Besitz <small>${eur(v.aktiva.reduce((s, a) => s + a[1], 0))}</small></h3>` + liste(v.aktiva.map(a => zeile({punkt: 'var(--gruen)', titel: esc(a[0]), rechts: eur(a[1])}))) +
-    `<h3>Schulden <small>${eur(v.passiva.reduce((s, a) => s + a[1], 0))}</small></h3>` + liste(v.passiva.map(a => zeile({punkt: 'var(--rot)', titel: esc(a[0]), rechts: eur(a[1])}))) +
-    `<h3>Zusammensetzung</h3><div class="karte">${wasserfall(v.aktiva.map(a => [a[0], a[1]]).concat(v.passiva.map(a => [a[0], -a[1]])), 'Netto')}</div>` +
+  sheet('Nettovermögen', `<div class="gross">${sens(eur(v.netto))}</div><div class="unterz">Was dir gehört minus was du schuldest</div>` +
+    `<h3 style="margin-top:6px">Besitz <small>${sens(eur(v.aktiva.reduce((s, a) => s + a[1], 0)))}</small></h3>` + liste(v.aktiva.map(a => zeile({punkt: 'var(--gruen)', titel: esc(a[0]), rechts: sens(eur(a[1]))}))) +
+    `<h3>Schulden <small>${sens(eur(v.passiva.reduce((s, a) => s + a[1], 0)))}</small></h3>` + liste(v.passiva.map(a => zeile({punkt: 'var(--rot)', titel: esc(a[0]), rechts: sens(eur(a[1]))}))) +
+    `<h3>Zusammensetzung</h3><div class="karte sens-flaeche">${wasserfall(v.aktiva.map(a => [a[0], a[1]]).concat(v.passiva.map(a => [a[0], -a[1]])), 'Netto')}</div>` +
     (v.ltv != null ? `<div class="klein">Beleihungsauslauf ${pct(v.ltv, 0)} – je niedriger, desto besser die Konditionen bei der Anschlussfinanzierung.</div>` : '') +
     (v.konten_fehlen ? `<div class="klein">Kontostände fehlen noch – am PC eintragen.</div>` : ''));
 }
@@ -748,6 +757,13 @@ const AKT = {
   s_neu: () => { const n = neueBuchungen(); sheet('Neu seit deinem letzten Besuch', `<div class="unterz">${n.length} Buchungen</div>` + liste(n.map(buchRow))); },
   gesehen: async () => { S.gesehen = D.stand; try { await DB.set('gesehen', S.gesehen); } catch (e) { /* ok */ } toast('Alles gesehen'); render(); },
   mm: m => { S.mm = m; render(); },
+  geheim: async () => {
+    S.geheim = !S.geheim; geheimAnwenden();
+    try { await DB.set('geheim', S.geheim); } catch (e) { /* ok */ }
+    document.querySelectorAll('.auge').forEach(el => { el.outerHTML = augeKnopf(); });
+    const m = document.getElementById('geheim_status'); if (m) m.innerHTML = S.geheim ? 'an' : 'aus';
+    toast(S.geheim ? 'Privatmodus an – Kontostände verborgen' : 'Privatmodus aus');
+  },
   s_kat: (m, art, k) => sheetKat(m, art, k),
   schutz_an: async () => { S.gesp = {modus: 'gesperrt', datei: S.datei}; await DB.set('daten', S.gesp); await DB.del('schluessel'); toast('Ab jetzt mit Passwort'); render(); },
   schutz_aus: () => zeigePasswort(S.datei, '', 'offen'),
@@ -989,6 +1005,8 @@ async function start() {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ok */ }   // iOS soll nicht aufräumen
   await syncCfgLaden();
   try { S.gesehen = (await DB.get('gesehen')) || null; } catch (e) { S.gesehen = null; }
+  try { S.geheim = !!(await DB.get('geheim')); } catch (e) { S.geheim = false; }
+  geheimAnwenden();
   const ausLink = syncAusLink();
   if (ausLink) { await syncCfgMerken(ausLink); toast('Automatische Übertragung eingerichtet'); }
   const gesp = await DB.get('daten'); S.gesp = gesp || null;
