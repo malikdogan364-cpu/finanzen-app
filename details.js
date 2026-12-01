@@ -160,7 +160,7 @@ function sheetKredit(i) {
   }
   const frei = s <= 0.5 ? jahr0 + Math.ceil(m / 12) : null;
   const bs = D.buchungen.filter(b => b[6] === 'V' && b[7] === 'Kreditrate');
-  sheet(k.name, `<div class="gross">${eur(rest)}</div><div class="unterz">Restschuld heute · Darlehen ${eur(k.darlehen)}</div>` +
+  sheet(k.name, `<div class="gross">${sens(eur(rest))}</div><div class="unterz">Restschuld heute · Darlehen ${sens(eur(k.darlehen))}</div>` +
     `<h3 style="margin-top:4px">Deine Rate: ${eur(k.rate, true)} im Monat</h3><div class="karte">` +
     `<div class="stack"><i style="width:${Math.max(0, zins0 / k.rate * 100)}%;background:var(--rot)"></i><i style="width:${Math.max(0, tilg0 / k.rate * 100)}%;background:var(--gruen)"></i></div>` +
     `<div class="legende" style="margin-top:8px"><div><i style="background:var(--rot)"></i><span>Zinsen (an die Bank)</span><em>${eur(zins0)}</em></div>` +
@@ -278,7 +278,7 @@ function sheetVmonat(m) {
 function sparzieleHtml() {
   const sz = P().sparziele || []; if (!sz.length) return '';
   return `<h3>Sparziele</h3><div class="karte">` + hbalken(sz.map(z => ({l: z.name, v: z.gespart || 0, avg: z.ziel || 0,
-    text: `${eur(z.gespart)} von ${eur(z.ziel)}`, c: (z.gespart || 0) >= (z.ziel || 0) ? 'var(--gruen)' : 'var(--blau)'}))) + `</div>`;
+    text: `${sens(eur(z.gespart))} von ${eur(z.ziel)}`, c: (z.gespart || 0) >= (z.ziel || 0) ? 'var(--gruen)' : 'var(--blau)'}))) + `</div>`;
 }
 
 // ====================================================================== Buchung: alles vom selben Empfänger
