@@ -340,6 +340,8 @@ function krNebenInfo() {
 
 function werkzeugeHtml() {
   return `<h3>Werkzeuge</h3>` + liste([
+    zeile({punkt: 'var(--akzent)', titel: 'Heute', unter: 'Kurzansicht: Konten, Mieten, nächster Termin', akt: 'heute'}),
+    zeile({punkt: 'var(--lila)', titel: 'Monatsrückblick', unter: 'Dein letzter Monat zum Durchwischen', akt: 'rueckblick'}),
     zeile({punkt: 'var(--blau)', titel: 'Wohnungs-Check', unter: 'Rechnet sich diese Wohnung? Höchster Kaufpreis fürs Ziel', akt: 'kauf'}),
     zeile({punkt: 'var(--gruen)', titel: 'Spielraum diesen Monat', unter: 'Was du pro Tag noch ausgeben kannst', akt: 'spielraum'}),
     zeile({punkt: 'var(--lila)', titel: 'Weg zur Freiheit', unter: 'Teilzeit- und Ausstiegsziel im Blick', akt: 'freiheit'}),
