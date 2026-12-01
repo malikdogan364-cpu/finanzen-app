@@ -9,6 +9,7 @@ async function neuLaden() {
   try { S.faceid = (await DB.get('faceid')) || null; } catch (e) { S.faceid = null; }
   try { S.rbGesehen = (await DB.get('rb_gesehen')) || ''; } catch (e) { S.rbGesehen = ''; }
   try { S.pushAbo = (await DB.get('push_abo')) || null; } catch (e) { S.pushAbo = null; }
+  try { S.tipps = (await DB.get('tipps')) || {}; } catch (e) { S.tipps = {}; }
 }
 
 // ====================================================================== 1) Kurzansicht „Heute“ (wie ein Widget)
@@ -158,8 +159,11 @@ Object.assign(AKT, {
     ERF.push({id: neueId(), art: 'kategorie', erstellt: new Date().toISOString(), datum: b[1], buchung_id: b[0], betrag: b[2],
       text: b[3] || '', bereich, kategorie});
     await erfSpeichern();
+    const alt = [b[7], b[6]], id = ERF[ERF.length - 1].id;
     b[7] = kategorie; b[6] = bereich === 'wohnung' ? 'V' : 'P';                // hier sofort sichtbar
-    sheetZu(); render(); toast('Geändert – mit „An PC senden“ an den PC übertragen');
+    sheetZu(); render();
+    toastAktion(`Jetzt „${kategorie}“ – geht mit „An PC senden“ an den PC`, 'Rückgängig', async () => {
+      ERF = ERF.filter(e => e.id !== id); await erfSpeichern(); [b[7], b[6]] = alt; render(); });
   },
   rueckblick: () => zeigeRueckblick(),
   rueckblick_zu: async () => {
