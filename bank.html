@@ -26,16 +26,34 @@
 <main><div class="karte" id="k"><h1>Einen Moment …</h1></div></main>
 <script>
 // Rücksprung nach der Bank-Anmeldung (Enable Banking). Diese Seite speichert und sendet nichts –
-// sie reicht den einmaligen Code nur an dein Dashboard auf diesem PC (localhost) weiter.
+// sie reicht den einmaligen Code nur an dein Dashboard bzw. die neue App auf diesem PC (localhost) weiter.
 (function () {
   const q = new URLSearchParams(location.search);
   const k = document.getElementById('k');
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const state = q.get('state') || '';
+  history.replaceState(null, '', location.pathname);   // Code nicht im Verlauf lassen
+  // Neue App (Actual, Finanzen-Symbiose): der Server vergibt eine UUID als state
+  // und nimmt den Code unter /enablebanking/auth_callback entgegen.
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-app)?$/i.test(state)) {
+    const server = 'http://localhost:5006';
+    if (q.get('error') || !q.get('code')) {
+      const text = q.get('error_description') || q.get('error') || 'Kein Code gefunden';
+      k.className = 'karte fehler';
+      k.innerHTML = '<h1>Anmeldung abgebrochen</h1><p>' + esc(text) + '</p>' +
+        '<p>Du kannst dieses Fenster schließen und es in der App noch einmal versuchen.</p>';
+      return;
+    }
+    const url = server + '/enablebanking/auth_callback?code=' + encodeURIComponent(q.get('code')) +
+      '&state=' + encodeURIComponent(state);
+    k.innerHTML = '<h1>Bank-Anmeldung erfolgreich</h1><p>Weiter zu deiner Finanz-App …</p>' +
+      '<a class="knopf" href="' + esc(url) + '">Weiter</a>';
+    setTimeout(() => { location.href = url; }, 400);
+    return;
+  }
   const teil = state.split('.').pop();
   const port = /^\d{2,5}$/.test(teil) ? teil : '8501';
   const ziel = 'http://localhost:' + port + '/einstellungen';
-  history.replaceState(null, '', location.pathname);   // Code nicht im Verlauf lassen
   if (q.get('error')) {
     const text = q.get('error_description') || q.get('error');
     k.className = 'karte fehler';
