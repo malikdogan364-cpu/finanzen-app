@@ -34,6 +34,7 @@ function mieterAktionen(v) {
   return `<h3>Aktionen</h3><div class="liste">` +
     (saldo < -0.5 ? zeile({punkt: 'var(--rot)', titel: 'Zahlungserinnerung schreiben', unter: 'Text zum Teilen', akt: `erinnerung|${v.id}`}) : '') +
     zeile({punkt: 'var(--gruen)', titel: 'Mietzahlung erfassen', unter: 'bar oder anders bezahlt', akt: `f_miete|${v.id}`}) +
+    (kannAnpassen(v.id) ? zeile({punkt: 'var(--blau)', titel: 'Miete anpassen', unter: 'Monat erlassen oder Betrag ändern', akt: `f_anpassen|${v.id}`}) : '') +
     zeile({punkt: 'var(--orange)', titel: 'Übergabe erfassen', unter: 'Zählerstände, Fotos, Unterschrift', akt: `f_uebergabe|${v.id}`}) + `</div>`;
 }
 
