@@ -11,11 +11,12 @@ const neueId = () => (crypto.randomUUID ? crypto.randomUUID() : 'e' + Date.now()
 const wert = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
 const zahlFeld = id => { const t = wert(id); return t ? zahlAusText(t.replace(/\s/g, '')) : null; };
 
-const ART_NAME = {ausgabe: 'Ausgabe', miete: 'Mietzahlung', uebergabe: 'Übergabe', todo: 'To-do', todo_erledigt: 'To-do erledigt',
+const ART_NAME = {ausgabe: 'Ausgabe', miete: 'Mietzahlung', miete_anpassen: 'Miete angepasst', uebergabe: 'Übergabe', todo: 'To-do', todo_erledigt: 'To-do erledigt',
   kategorie: 'Kategorie', push_abo: 'Benachrichtigungen'};
 function erfBeschreibung(e) {
   if (e.art === 'kategorie') return `${e.text || 'Buchung'} → ${e.kategorie}`;
   if (e.art === 'push_abo') return 'Benachrichtigungen einschalten';
+  if (e.art === 'miete_anpassen') return anpassungText(e);
   if (e.art === 'ausgabe') return `${e.text || (e.fotos && e.fotos.length ? 'Beleg-Foto' : 'Ausgabe')} · ${{wohnung: 'Wohnung', privat: 'privat', auto: 'automatisch'}[e.bereich] || ''}${e.kategorie ? ': ' + e.kategorie : ''}`;
   if (e.art === 'miete') { const v = D && D.vermietung.vertraege.find(x => x.id === e.vertrag); return `${v ? v.mieter : e.vertrag} · Miete ${e.monat || ''} (${e.wie || 'bar'})`; }
   if (e.art === 'uebergabe') { const v = D && D.vermietung.vertraege.find(x => x.id === e.vertrag); return `${e.uart === 'einzug' ? 'Einzug' : 'Auszug'} ${v ? v.mieter : e.vertrag}`; }
@@ -126,7 +127,7 @@ function formUebergabe(vertrag) {
 }
 function formTodo() {
   FORM = {art: 'todo'};
-  sheet('To-do / Notiz', `<div class="form">` + feld('Titel', `<input class="feld" id="f_titel" placeholder="z. B. Kaution Cecile abrechnen" autocomplete="off">`) +
+  sheet('To-do / Notiz', `<div class="form">` + feld('Titel', `<input class="feld" id="f_titel" placeholder="z. B. Kaution abrechnen" autocomplete="off">`) +
     feld('Wichtigkeit', `<select class="feld" id="f_prio">${optionen(['hoch', 'mittel', 'niedrig'], 'mittel')}</select>`) +
     feld('Fällig am (optional)', `<input class="feld" id="f_faellig" type="date">`) +
     feld('Notiz (optional)', `<input class="feld" id="f_notiz" autocomplete="off">`) + `<button class="knopf" data-a="f_save">Speichern</button></div>`);
