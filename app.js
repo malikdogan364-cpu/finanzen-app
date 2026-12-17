@@ -160,7 +160,7 @@ function wasserfall(schritte, endLabel) {
   }).join('') + '</div>';
 }
 function hbalken(items, o = {}) {
-  const max = Math.max(...items.map(i => Math.max(i.v, i.avg || 0)), 1);
+  const max = o.max || Math.max(...items.map(i => Math.max(i.v, i.avg || 0)), 1);
   return items.map(i => {
     const tag = i.akt ? 'button' : 'div';
     return `<${tag} class="hb"${i.akt ? ` data-a="${esc(i.akt)}"` : ''}><div class="z"><span>${esc(i.l)}</span><span>${i.text ?? eur(i.v)}</span></div>` +
@@ -327,7 +327,8 @@ function neuHtml() {
 
 const MSTAT = {bezahlt: ['bezahlt', '#138A5E', '#E6F6EF', '✓'], mehr: ['mehr bezahlt', '#1F4E9E', '#E8EEF9', '↑'],
   teilweise: ['teilweise', '#B26A00', '#FFF4E0', '◐'], teilweise_bald: ['teilweise', '#B26A00', '#FFF4E0', '◐'],
-  offen: ['offen', '#C93439', '#FDECEC', '✗'], bald: ['noch nicht fällig', '#6B7A90', '#F1F4F8', '⏳'], geplant: ['geplant', '#6B7A90', '#F1F4F8', '○']};
+  offen: ['offen', '#C93439', '#FDECEC', '✗'], bald: ['noch nicht fällig', '#6B7A90', '#F1F4F8', '⏳'], geplant: ['geplant', '#6B7A90', '#F1F4F8', '○'],
+  erlassen: ['muss nicht zahlen', '#6B7A90', '#F1F4F8', '–']};
 const KSTAT = {vollstaendig: ['vollständig', '#138A5E', '#E6F6EF', '✓'], teilweise: ['teilweise', '#B26A00', '#FFF4E0', '◐'],
   offen: ['fehlt', '#C93439', '#FDECEC', '✗'], bei_einzug: ['bei Einzug fällig', '#6B7A90', '#F1F4F8', '⏳'],
   abrechnen: ['abrechnen', '#1F4E9E', '#E8EEF9', '⚖'], abgerechnet: ['abgerechnet', '#6B7A90', '#F1F4F8', '✓'], keine: ['keine', '#6B7A90', '#F1F4F8', '–']};
@@ -346,8 +347,9 @@ function mieterKarte(k) {
   const rueck = (D.vermietung.rueckstaende || []).find(r => r.vertrag === k.vertrag);
   const faellig = ['offen', 'teilweise'].includes(k.status) || !!rueck;
   const aktionen = `<div class="mz-aktionen"><button data-a="f_miete|${esc(k.vertrag)}">＋ Zahlung</button>` +
+    (kannAnpassen(k.vertrag) ? `<button data-a="f_anpassen|${esc(k.vertrag)}">✎ Anpassen</button>` : '') +
     (faellig ? `<button class="warn" data-a="erinnerung|${esc(k.vertrag)}">✉ Erinnern</button>` : '') +
-    `<button data-a="s_mieter|${esc(k.vertrag)}">Mieterkonto ›</button></div>`;
+    `<button data-a="s_mieter|${esc(k.vertrag)}">Konto ›</button></div>`;
   return `<div class="mz-karte" data-a="s_mieter|${esc(k.vertrag)}"><div class="mz-kopf"><div><div class="mz-einheit">${esc(k.einheit)}</div>` +
     `<div class="mz-name">${esc(k.mieter)}</div></div>${statChip(st)}</div>` +
     `<div class="mz-betraege"><b>${eur(k.ist)}</b> von ${eur(k.soll)}</div><div class="mz-balken"><div style="width:${Math.round(anteil * 100)}%;background:${st[1]}"></div></div>` +
@@ -357,6 +359,7 @@ function mieterKarte(k) {
       || `<div class="mz-leer">Noch keine Zahlung eingegangen</div>`) +
     k.hinweise.map(([a, t]) => `<div class="mz-hinweis ${a}">• ${esc(t)}</div>`).join('') +
     (rueck ? `<div class="mz-saldo">Rückstand insgesamt: <b>${eur(rueck.offen, true)}</b></div>` : '') +
+    anpassungWartetHtml(k.vertrag) +
     kautionZeileHtml(k.vertrag, k.kaution_zahlungen) + aktionen + `</div>`;
 }
 function kautionenHtml() {
@@ -399,6 +402,7 @@ function sheetKautionen() {
 
 // ====================================================================== Bildschirme
 function cockpit() {
+  if (D.cockpits) return cockpitGetrennt();                // ältere Daten vom PC: weiter das gemeinsame Cockpit
   const c = D.cockpit, v = c.vermoegen, f = c.frei, m = c.mieten, ck = c.check, h = new Date().getHours();
   const gruss = h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend';
   const d = new Date(D.heute), tage = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -443,11 +447,12 @@ function vMieten() {
 function vMietenNeu(ME) {                          // wie am PC: Monat wählen, je Mieter eine Karte, darunter Kautionen
   const ms = Object.keys(ME.monate).sort();
   if (!S.mm || !ms.includes(S.mm)) S.mm = ms.includes(D.monat) ? D.monat : ms[ms.length - 1];
-  const karten = ME.monate[S.mm] || [], fertig = karten.filter(k => ['bezahlt', 'mehr'].includes(k.status)).length;
+  const karten = ME.monate[S.mm] || [], fertig = karten.filter(k => ['bezahlt', 'mehr', 'erlassen'].includes(k.status)).length;
   const soll = karten.reduce((s, k) => s + k.soll, 0), ist = karten.reduce((s, k) => s + k.ist, 0);
   const offenK = karten.filter(k => ['offen', 'teilweise'].includes(k.status)), offen = offenK.reduce((s, k) => s + Math.max(0, k.soll - k.ist), 0);
   const rueck = (D.vermietung.rueckstaende || []).reduce((s, r) => s + r.offen, 0);
-  let h = tipp('mieten', '<b>Links/rechts wischen</b> wechselt den Monat. In jeder Karte direkt: <b>＋ Zahlung</b>, <b>Erinnern</b> oder das Mieterkonto.') +
+  let h = tipp('mieten', '<b>Links/rechts wischen</b> wechselt den Monat. In jeder Karte direkt: <b>＋ Zahlung</b>, <b>Anpassen</b> oder das Mieterkonto.') +
+    schuldnerHtml() +
     `<div class="monat-chips">${ms.map(m => `<button class="${m === S.mm ? 'an' : ''}" data-a="mm|${m}">${mKurz(m)}</button>`).join('')}</div>` +
     `<div class="klein" style="margin-top:0">Miete ist fällig bis zum ${ME.faellig_tag}. des Monats</div>` +
     `<div class="raster">` +
@@ -714,6 +719,8 @@ function sheetWichtig(i) {
     (w.text ? `<div class="karte" style="line-height:1.5">${esc(w.text)}</div>` : '') +
     (r && r.monate.length ? `<h3>Offene Monate</h3>` + liste(r.monate.map(x => zeile({punkt: x.ist > 0 ? 'var(--orange)' : 'var(--rot)', titel: mLang(x.monat),
       unter: `Soll ${eur(x.soll, true)} · bezahlt ${eur(x.ist, true)}`, rechts: `<span class="neg">${eur(x.ist - x.soll)}</span>`, akt: `s_mmonat|${w.vertrag}|${x.monat}`}))) : '') +
+    (w.vertrag ? anpassungWartetHtml(w.vertrag) : '') +
+    (w.vertrag && kannAnpassen(w.vertrag) ? `<button class="knopf hell" data-a="f_anpassen|${esc(w.vertrag)}">Miete anpassen</button>` : '') +
     (w.vertrag && w.betrag ? `<button class="knopf" data-a="erinnerung|${esc(w.vertrag)}">Zahlungserinnerung schicken</button>` : '') +
     (w.vertrag ? `<button class="knopf hell" data-a="s_mieter|${esc(w.vertrag)}">Mieterkonto öffnen</button>` : ''));
 }
